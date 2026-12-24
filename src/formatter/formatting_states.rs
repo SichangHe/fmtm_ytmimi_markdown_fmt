@@ -136,7 +136,8 @@ where
         debug_assert!(self.nested_context.is_empty());
         let trailing_newline = self.input.ends_with('\n');
         self.rewrite_final_reference_links().map(|mut output| {
-            if trailing_newline {
+            // A metadata block ends its own line.
+            if trailing_newline && !output.ends_with('\n') {
                 output.push('\n');
             }
             output

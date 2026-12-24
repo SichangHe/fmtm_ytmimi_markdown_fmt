@@ -345,6 +345,10 @@ where
     pub(crate) fn needs_copy(&mut self, tag: &Tag<'i>, range: &Range<usize>) -> bool {
         match tag {
             Tag::Heading { attrs, .. } => !attrs.is_empty(),
+            // Spaces at line starts count in these.
+            Tag::HtmlBlock => ["<pre", "<script", "<style", "<textarea"]
+                .iter()
+                .any(|tag| self.input[range.clone()].to_ascii_lowercase().contains(tag)),
             // Only the first paragraph would stay in the definition.
             Tag::FootnoteDefinition(_) => {
                 !matches!(self.peek(), Some(Event::Start(Tag::Paragraph)))

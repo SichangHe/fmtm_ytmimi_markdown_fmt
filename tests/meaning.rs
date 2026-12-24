@@ -121,3 +121,13 @@ fn emphasis_markers_do_not_merge() {
 fn emphasis_after_a_block_starts_its_line() {
     keep("- <!-- a -->*b*\n  *c*\n");
 }
+
+#[test]
+fn preformatted_html_stays() {
+    keep("<pre>\n  a\n     b\n</pre>\n");
+}
+
+#[test]
+fn trailing_metadata_block_does_not_grow() {
+    keep("+++\nt = 1\n+++\n");
+}
