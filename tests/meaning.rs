@@ -154,3 +154,21 @@ fn meaningful_list_numbers_stay() {
     check("2. a\n2. b\n", "2. a\n2. b\n");
     check("2. a\n3. b\n", "2. a\n2. b\n");
 }
+
+#[test]
+fn display_math_keeps_its_first_space() {
+    keep("$$ x = 1 $$\n");
+}
+
+#[test]
+fn list_on_the_marker_line_keeps_the_usual_indentation_when_safe() {
+    check(
+        "- 1. long text which is long enough to be wrapped because it goes on and on and on\n",
+        "- 1. long text which is long enough to be wrapped because it goes on and on\n        and on\n",
+    );
+}
+
+#[test]
+fn closing_preformatted_tag_keeps_its_indentation() {
+    keep("> 2. <pre>\n>     a\n>   </pre>\n");
+}

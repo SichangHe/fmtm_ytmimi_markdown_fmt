@@ -131,7 +131,7 @@ $Inline `first$ then` code
 
 `Code $first` then$ inline
 
-$$Display `first $$ then` code
+$$ Display `first $$ then` code
 
 `Code $$ first` then $$ display
 
@@ -321,7 +321,7 @@ ${a}_b c_{d}$
 Dollar-math with spaces
 
 When $a \ne 0$, there are two solutions to $(ax^2 + bx + c = 0)$ and they are
-$$x = {-b \pm \sqrt{b^2-4ac} \over 2a} $$
+$$ x = {-b \pm \sqrt{b^2-4ac} \over 2a} $$
 
 Spacing around dollar sign in math mode
 

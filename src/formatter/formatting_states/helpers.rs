@@ -350,9 +350,18 @@ where
         match tag {
             Tag::Heading { attrs, .. } => !attrs.is_empty(),
             // Spaces at line starts count in these.
-            Tag::HtmlBlock => ["<pre", "<script", "<style", "<textarea"]
-                .iter()
-                .any(|tag| self.input[range.clone()].to_ascii_lowercase().contains(tag)),
+            Tag::HtmlBlock => [
+                "<pre",
+                "</pre",
+                "<script",
+                "</script",
+                "<style",
+                "</style",
+                "<textarea",
+                "</textarea",
+            ]
+            .iter()
+            .any(|tag| self.input[range.clone()].to_ascii_lowercase().contains(tag)),
             // Only the first paragraph would stay in the definition.
             Tag::FootnoteDefinition(_) => {
                 !matches!(self.peek(), Some(Event::Start(Tag::Paragraph)))
@@ -383,11 +392,11 @@ where
     }
 
     /// Copy the block starting here from the source, skipping its events.
-    pub(crate) fn copy_block(&mut self, range: &Range<usize>) -> std::fmt::Result {
+    pub(crate) fn copy_block(&mut self, tag: &Tag<'i>, range: &Range<usize>) -> std::fmt::Result {
         let newlines = self.count_newlines(range);
         self.write_newlines(newlines)?;
-        let lines = crate::verify::lines_wo_container(self.input, range);
-        self.write_source_lines(&lines)?;
+        // The text of HTML has all its indentation, which the range may lack.
+        let mut html = String::new();
         let mut depth = 1;
         while depth > 0 {
             match self.events.next() {
@@ -398,10 +407,24 @@ where
                         self.check_needs_indent(&Event::End(end));
                     }
                 }
+                Some((Event::Html(line), _)) => html.push_str(&line),
                 Some(_) => {}
                 None => break,
             }
         }
+        let lines = match tag {
+            Tag::HtmlBlock => {
+                // Outside list items, spaces before the block are its own.
+                let is_in_item = self.nested_context.contains(&Tag::Item);
+                let indentation = match is_in_item || html.starts_with(' ') {
+                    true => "",
+                    false => crate::verify::spaces_before(self.input, range.start),
+                };
+                format!("{indentation}{}", html.trim_end_matches('\n'))
+            }
+            _ => crate::verify::lines_wo_container(self.input, range),
+        };
+        self.write_source_lines(&lines)?;
         // Definitions within the block are already copied.
         self.reference_links
             .retain(|(_, link)| link.start < range.start || link.start >= range.end);

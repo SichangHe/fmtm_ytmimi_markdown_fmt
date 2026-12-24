@@ -27,7 +27,7 @@ where
             Event::Start(tag) => {
                 self.rewrite_reference_link_definitions(range.start)?;
                 if self.needs_copy(&tag, &range) {
-                    self.copy_block(&range)?;
+                    self.copy_block(&tag, &range)?;
                 } else {
                     last_position = range.start;
                     self.start_tag(tag.clone(), range)?;
@@ -95,8 +95,11 @@ where
             Event::DisplayMath(ref parsed_text) => {
                 self.flush_external_formatted(false)?;
                 self.write_str("$$")?;
+                // The buffer would trim these, which show where math is not rendered.
+                let n_spaces = parsed_text.len() - parsed_text.trim_start_matches(' ').len();
+                self.write_str(&parsed_text[..n_spaces])?;
                 self.new_external_formatted(BufferType::DisplayMath, parsed_text.len())?;
-                self.write_str(parsed_text)?;
+                self.write_str(&parsed_text[n_spaces..])?;
                 self.flush_external_formatted(false)?;
                 self.write_indentation_if_needed()?;
                 self.write_str("$$")?;
@@ -143,7 +146,15 @@ where
                 if self.needs_indent {
                     self.write_newlines(newlines)?;
                 }
-                let source = self.inline_source(&range, "\n");
+                // Lines keep their indentation, but not their quote markers.
+                let is_quoted = self
+                    .nested_context
+                    .iter()
+                    .any(|tag| matches!(tag, Tag::BlockQuote(_)));
+                let source = match is_quoted {
+                    true => crate::verify::lines_wo_container(self.input, &range).into(),
+                    false => Cow::from(self.input[range].trim_end_matches('\n')),
+                };
                 self.write_str(&source)?;
                 self.check_needs_indent(&event);
             }
@@ -389,7 +400,7 @@ where
                 self.needs_indent = empty_list_item;
 
                 let list_marker = self.item_marker(&self.input[range.clone()]);
-                tracing::debug!(?list_marker, source = &self.input[range]);
+                tracing::debug!(?list_marker, source = &self.input[range.clone()]);
                 let marker_char = list_marker.marker_char();
                 match &list_marker {
                     ListMarker::Ordered { number, .. } if empty_list_item => {
@@ -409,6 +420,7 @@ where
                 }
 
                 self.nested_context.push(tag);
+                let item = crate::verify::lines_wo_container(self.input, &range);
                 let indentation = match self.peek() {
                     Some(Event::Start(Tag::CodeBlock(_) | Tag::HtmlBlock | Tag::TableHead)) => {
                         // Have to use the "correct" indentation if
@@ -416,8 +428,10 @@ where
                         // or table follows immediately.
                         list_marker.indentation()
                     }
-                    // A list on the marker line starts at the content column.
-                    Some(Event::Start(Tag::List(_))) if !empty_list_item => {
+                    // The usual indentation could change how lists nest here.
+                    Some(Event::Start(Tag::List(_)))
+                        if !empty_list_item && crate::verify::needs_content_column(&item) =>
+                    {
                         list_marker.indentation()
                     }
                     _ => self

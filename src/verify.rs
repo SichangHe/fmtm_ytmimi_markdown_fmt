@@ -36,6 +36,13 @@ pub(crate) fn lines_wo_indentation(input: &str, range: &Range<usize>) -> String 
         .join("\n")
 }
 
+/// The spaces between the quote markers of a line and the byte at `start`.
+pub(crate) fn spaces_before(input: &str, start: usize) -> &str {
+    let line_start = input[..start].rfind('\n').map_or(0, |i| i + 1);
+    let prefix = &input[line_start..start];
+    strip_quote_markers(prefix, prefix.matches('>').count())
+}
+
 fn strip_quote_markers(mut line: &str, n_quotes: usize) -> &str {
     for _ in 0..n_quotes {
         let Some(rest) = line.trim_start_matches(' ').strip_prefix('>') else {
@@ -68,7 +75,8 @@ pub(crate) fn has_surplus_cells(table: &str, n_columns: usize) -> bool {
         for c in row.chars() {
             is_closed = c == '|' && !is_escaped;
             n_pipes += usize::from(is_closed);
-            is_escaped = c == '\\' && !is_escaped;
+            // GFM takes any `\\|` as a literal pipe.
+            is_escaped = c == '\\';
         }
         n_pipes + usize::from(!is_closed) > n_columns
     })
@@ -104,6 +112,33 @@ pub(crate) fn irregular_lists(input: &str) -> Vec<usize> {
         }
     }
     result
+}
+
+/// Whether the list `item`, which starts with a list on its marker line, must
+/// indent its lines by its marker's width: with more, a later line could move
+/// into the inner list's first item, if that list is unordered.
+pub(crate) fn needs_content_column(item: &str) -> bool {
+    let mut depth = 0;
+    let mut n_inner_blocks_and_items = 0;
+    let mut is_unordered = false;
+    for event in Parser::new_ext(item, parser_options()) {
+        match event {
+            Event::Start(tag) => {
+                // Depth 2 holds the outer item's blocks and 3 the inner items.
+                if depth == 2 || (depth == 3 && matches!(tag, Tag::Item)) {
+                    n_inner_blocks_and_items += 1;
+                }
+                if depth == 2 && n_inner_blocks_and_items == 1 {
+                    is_unordered = tag == Tag::List(None);
+                }
+                depth += 1;
+            }
+            Event::End(_) => depth -= 1,
+            _ => {}
+        }
+    }
+    // The inner list and its first item make 2.
+    is_unordered && n_inner_blocks_and_items > 2
 }
 
 /// Events of `markdown`, with neighboring texts merged.
