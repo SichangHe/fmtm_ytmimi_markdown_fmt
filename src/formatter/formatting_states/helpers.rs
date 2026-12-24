@@ -245,10 +245,20 @@ where
         &mut self,
         newlines: usize,
     ) -> Result<bool, std::fmt::Error> {
-        for _ in 0..newlines {
-            self.write_char('\n')?;
-        }
+        self.write_block_newlines(newlines)?;
         self.write_indentation_if_needed()
+    }
+
+    /// Write `newlines` before a block which indents itself, keeping the blank
+    /// lines inside their containers.
+    pub(crate) fn write_block_newlines(&mut self, newlines: usize) -> std::fmt::Result {
+        for i in 0..newlines {
+            self.write_char('\n')?;
+            if i + 1 < newlines {
+                self.write_indentation(true)?;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn write_newline_after_code_block(

@@ -77,3 +77,19 @@ fn unknown_link_keeps_its_spaces() {
 fn odd_definitions_do_not_panic() {
     keep("[é  é]: /u\n");
 }
+
+#[test]
+fn blank_line_before_a_block_stays_in_its_quote() {
+    keep("> a\n>\n> ```\n> b\n> ```\n");
+}
+
+#[test]
+fn indented_code_in_a_list_keeps_its_indentation() {
+    check("- a\n\n      b\n", "- a\n\n      b\n");
+    check("10. a\n\n        b\n", "10. a\n\n        b\n");
+}
+
+#[test]
+fn no_escape_in_the_middle_of_a_line() {
+    check("a\n`b`- c\n", "a `b`- c\n");
+}

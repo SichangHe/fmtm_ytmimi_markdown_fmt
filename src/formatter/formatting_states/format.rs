@@ -18,6 +18,11 @@ where
             .unwrap_or(0);
         tracing::debug!(?event, ?range, last_position);
 
+        // Only text right after a line break can be taken for a block marker.
+        if !matches!(event, Event::Text(_) | Event::SoftBreak) {
+            self.last_was_softbreak = false;
+        }
+
         match event {
             Event::Start(tag) => {
                 self.rewrite_reference_link_definitions(range.start)?;
@@ -312,7 +317,7 @@ where
                     }
                     CodeBlockKind::Indented => {
                         // TODO(ytmimi) support tab as an indent
-                        let indentation = "    ";
+                        let indentation = &"    "[self.excess_item_indentation().min(4)..];
                         self.indentation.push(indentation.into());
                         if !matches!(self.peek(), Some(Event::End(TagEnd::CodeBlock))) {
                             // Only write the new line before and
@@ -333,6 +338,7 @@ where
                 self.lists.push(ListState {
                     avoid: self.neighbor_marker.take(),
                     marker: None,
+                    marker_width: 0,
                 });
                 if self.needs_indent {
                     let newlines = self.count_newlines(&range);
@@ -402,6 +408,9 @@ where
                         .clone()
                         .unwrap_or_else(|| list_marker.indentation()),
                 };
+                if let Some(list) = self.lists.last_mut() {
+                    list.marker_width = list_marker.indentation().len();
+                }
                 self.indentation.push(indentation);
             }
             Tag::FootnoteDefinition(label) => {
@@ -487,10 +496,7 @@ where
                 let newlines = self.count_newlines(&range);
                 tracing::trace!(newlines);
                 self.flush_external_formatted(false)?;
-                for _ in 0..newlines {
-                    self.write_char('\n')?;
-                }
-
+                self.write_block_newlines(newlines)?;
                 self.new_external_formatted(BufferType::HtmlBlock, range.len() * 2)?;
             }
             Tag::MetadataBlock(kind) => {
@@ -517,6 +523,17 @@ where
             }
         }
         Ok(())
+    }
+
+    /// By how much continuation lines are indented past the content of the
+    /// innermost list item, which would add to the content of indented code.
+    fn excess_item_indentation(&self) -> usize {
+        match (self.nested_context.last(), self.indentation.last(), self.lists.last()) {
+            (Some(Tag::Item), Some(indentation), Some(list)) => {
+                indentation.len().saturating_sub(list.marker_width)
+            }
+            _ => 0,
+        }
     }
 
     /// The marker to write for the list item with this `source`.
@@ -614,11 +631,9 @@ where
                         rewrite_marker(self.input, &range, self)?;
                     }
                     CodeBlockKind::Indented => {
-                        let popped_indentation = self
-                            .indentation
+                        self.indentation
                             .pop()
-                            .expect("we added 4 spaces in start_tag");
-                        debug_assert_eq!(popped_indentation, "    ");
+                            .expect("we added indentation in start_tag");
                     }
                 }
             }

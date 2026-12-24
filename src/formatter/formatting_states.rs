@@ -15,6 +15,8 @@ struct ListState {
     avoid: Option<char>,
     /// Marker written for the items so far.
     marker: Option<char>,
+    /// Width of the marker of the current item and the space after it.
+    marker_width: usize,
 }
 
 pub(crate) struct FormatState<'i, E, I>
