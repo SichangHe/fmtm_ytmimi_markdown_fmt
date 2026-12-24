@@ -352,6 +352,10 @@ where
     /// Whether the block starting here is better copied than rewritten.
     pub(crate) fn needs_copy(&mut self, tag: &Tag<'i>, range: &Range<usize>) -> bool {
         match tag {
+            // A grid table of Pandoc, whose cells may hold code.
+            Tag::Paragraph => self.input[range.clone()]
+                .lines()
+                .any(crate::verify::is_grid_rule),
             Tag::Heading { attrs, .. } => !attrs.is_empty(),
             // Spaces at line starts count in these.
             Tag::HtmlBlock => [

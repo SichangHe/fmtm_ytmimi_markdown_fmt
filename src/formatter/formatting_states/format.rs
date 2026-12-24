@@ -387,11 +387,15 @@ where
             Tag::List(_) => {
                 // Right after another list, even where the newlines were counted.
                 let min_newlines = usize::from(self.neighbor_marker.is_some());
+                let keeps_marker = self.lists.is_empty()
+                    && self.neighbor_marker.is_none()
+                    && may_continue_text(self.input, range.start);
                 self.lists.push(ListState {
                     avoid: self.neighbor_marker.take(),
                     marker: None,
                     marker_width: 0,
                     keeps_numbers: self.odd_lists.irregular.contains(&range.start),
+                    keeps_marker,
                 });
                 if self.needs_indent {
                     let newlines = self.count_newlines(&range).max(min_newlines);
@@ -457,6 +461,13 @@ where
                         // Have to use the "correct" indentation if
                         // a code block, HTML block,
                         // or table follows immediately.
+                        list_marker.indentation()
+                    }
+                    // Pandoc needs the fences of its divs and its grid tables right there.
+                    _ if item.lines().map(str::trim_start).any(|line| {
+                        line.starts_with(":::") || crate::verify::is_grid_rule(line)
+                    }) =>
+                    {
                         list_marker.indentation()
                     }
                     // The usual indentation could change how lists nest here.
@@ -628,6 +639,14 @@ where
                     _ => *start as usize,
                 };
             }
+        }
+        if let (true, ListMarker::Unordered(marker), Some('+' | '*')) =
+            (list.keeps_marker, &mut marker, source.chars().next())
+        {
+            *marker = match source.starts_with('+') {
+                true => UnorderedListMarker::Plus,
+                false => UnorderedListMarker::Asterisk,
+            };
         }
         if list.avoid == Some(marker.marker_char()) {
             marker.switch_marker();
@@ -852,4 +871,21 @@ fn is_thematic_break(line: &str) -> bool {
         line.chars().all(|c| c == mark || c == ' ' || c == '\t')
             && line.chars().filter(|&c| c == mark).count() >= 3
     })
+}
+
+/// Whether the unordered list marker at `start` may be plain text to readers which need
+/// an empty line before a list, e.g. the `+` of a sum or the `*` of a product.
+fn may_continue_text(input: &str, start: usize) -> bool {
+    let Some((before, _)) = input[..start].rsplit_once('\n') else {
+        return false;
+    };
+    let is_blank = |line: &str| line.trim_matches([' ', '\t', '>']).is_empty();
+    let above = before.lines().next_back().unwrap_or_default();
+    if before.ends_with('\n') || is_blank(above) || above.trim_start().starts_with(['#', '`', '~'])
+    {
+        return false;
+    }
+    let text = before.lines().rev().take_while(|line| !is_blank(line));
+    let n_math_marks: usize = text.map(|line| line.matches("$$").count()).sum();
+    input[start..].starts_with('+') || n_math_marks % 2 == 1
 }

@@ -233,3 +233,17 @@ fn quote_starting_with_an_empty_line_does_not_grow() {
 fn copied_block_after_an_empty_quote_line_does_not_move() {
     keep(">\n>\n> - [ ] ***\n");
 }
+
+#[test]
+fn sign_below_text_stays() {
+    keep("The offset is\n+ 5 degrees.\n");
+    check("$$\na = b\n* c\n$$\n", "$$ a = b\n* c $$\n");
+    check("# A\n+ b\n", "# A\n- b\n");
+    check("a\n\n+ b\n", "a\n\n- b\n");
+    check("a\n* b\n", "a\n- b\n");
+}
+
+#[test]
+fn grid_table_of_pandoc_stays() {
+    keep("- a\n\n  +----+\n  | `a |\n  | b` |\n  +----+\n");
+}

@@ -19,6 +19,8 @@ struct ListState {
     marker_width: usize,
     /// Whether each item keeps its own number.
     keeps_numbers: bool,
+    /// Whether a `+` or `*` right below text may be no list marker to readers.
+    keeps_marker: bool,
 }
 
 pub(crate) struct FormatState<'i, E, I>

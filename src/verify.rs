@@ -151,6 +151,11 @@ pub(crate) fn odd_lists(input: &str) -> OddLists {
     result
 }
 
+/// Whether `line` is a border of a Pandoc grid table.
+pub(crate) fn is_grid_rule(line: &str) -> bool {
+    line.starts_with("+--") || line.starts_with("+==")
+}
+
 /// Whether the list `item`, which starts with a list on its marker line, must
 /// indent its lines by its marker's width: with more, a later line could move
 /// into the inner list's first item, if that list is unordered.
