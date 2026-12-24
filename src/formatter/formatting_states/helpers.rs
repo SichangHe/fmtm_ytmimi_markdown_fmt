@@ -272,72 +272,137 @@ where
         }
     }
 
-    pub(crate) fn write_reference_link_definition_inner(
-        &mut self,
-        label: &str,
-        dest: &str,
-        title: Option<&(String, char)>,
-    ) -> std::fmt::Result {
-        // empty links can be specified with <>
-        let dest = links::format_link_url(dest, true);
-        self.write_newlines(1)?;
-        if let Some((title, quote)) = title {
-            write!(self, r#"[{}]: {dest} {quote}{title}{quote}"#, label.trim())?;
-        } else {
-            write!(self, "[{}]: {dest}", label.trim())?;
+    /// Write the link reference definitions which start before `until`.
+    pub(crate) fn rewrite_reference_link_definitions(&mut self, until: usize) -> std::fmt::Result {
+        while self
+            .reference_links
+            .last()
+            .is_some_and(|(_, range)| range.start <= until)
+        {
+            let (text, range) = self.reference_links.pop().expect("we have a value");
+            self.write_definition(&text, range)?;
         }
         Ok(())
     }
 
-    pub(crate) fn rewrite_reference_link_definitions(
-        &mut self,
-        range: &Range<usize>,
-    ) -> std::fmt::Result {
-        if self.reference_links.is_empty() {
-            return Ok(());
+    /// Write the definitions which belong to the list item ending now, i.e. those
+    /// indented more than its marker, so they stay in it.
+    pub(crate) fn rewrite_item_definitions(&mut self, item: &Range<usize>) -> std::fmt::Result {
+        let next = self
+            .events
+            .peek()
+            .map_or(self.input.len(), |(_, r)| r.start);
+        let column = |at: usize| at - self.input[..at].rfind('\n').map_or(0, |i| i + 1);
+        let marker_column = column(item.start);
+        while self.reference_links.last().is_some_and(|(_, range)| {
+            item.start < range.start && range.start < next && column(range.start) > marker_column
+        }) {
+            let (text, range) = self.reference_links.pop().expect("we have a value");
+            self.write_definition(&text, range)?;
         }
-        // use std::mem::take to work around the borrow checker
-        let mut reference_links = std::mem::take(&mut self.reference_links);
-
-        loop {
-            match reference_links.last() {
-                Some((_, _, _, link_range)) if link_range.start > range.start => {
-                    // The reference link on the top of the stack comes further along in the file
-                    break;
-                }
-                None => break,
-                _ => {}
-            }
-
-            let (label, dest, title, link_range) = reference_links.pop().expect("we have a value");
-            let newlines = self.count_newlines(&link_range);
-            self.write_newlines(newlines)?;
-            self.write_reference_link_definition_inner(&label, &dest, title.as_ref())?;
-            self.last_position = link_range.end;
-            self.needs_indent = true;
-        }
-
-        // put the reference_links back
-        self.reference_links = reference_links;
         Ok(())
     }
 
     /// Write out reference links at the end of the file
     pub(crate) fn rewrite_final_reference_links(mut self) -> Result<String, std::fmt::Error> {
-        // use std::mem::take to work around the borrow checker
-        let reference_links = std::mem::take(&mut self.reference_links);
-        tracing::trace!(?reference_links);
-
-        // need to iterate in reverse because reference_links is a stack
-        for (label, dest, title, range) in reference_links.into_iter().rev() {
-            let newlines = self.count_newlines(&range);
-            self.write_newlines(newlines)?;
-
-            // empty links can be specified with <>
-            self.write_reference_link_definition_inner(&label, &dest, title.as_ref())?;
-            self.last_position = range.end
-        }
+        self.rewrite_reference_link_definitions(self.input.len())?;
         Ok(self.rewrite_buffer)
+    }
+
+    fn write_definition(&mut self, text: &str, range: Range<usize>) -> std::fmt::Result {
+        // A definition cannot interrupt a paragraph, so keep the blank lines.
+        let before = self.input[..range.start].trim_end_matches([' ', '\t', '>', '\n']);
+        let newlines = count_newlines(&self.input[before.len()..range.start]);
+        self.write_newlines(newlines.max(1))?;
+        self.write_source_lines(text)?;
+        self.last_position = range.end;
+        self.needs_indent = true;
+        Ok(())
+    }
+
+    /// Write `lines` copied from the source, indented like their surroundings.
+    pub(crate) fn write_source_lines(&mut self, lines: &str) -> std::fmt::Result {
+        self.join_with_indentation(lines, false, false)
+    }
+
+    /// Whether the block starting here is better copied than rewritten.
+    pub(crate) fn needs_copy(&mut self, tag: &Tag<'i>, range: &Range<usize>) -> bool {
+        match tag {
+            Tag::Heading { attrs, .. } => !attrs.is_empty(),
+            // Only the first paragraph would stay in the definition.
+            Tag::FootnoteDefinition(_) => {
+                !matches!(self.peek(), Some(Event::Start(Tag::Paragraph)))
+                    || crate::verify::lines_wo_container(self.input, range)
+                        .split('\n')
+                        .any(|line| line.trim().is_empty())
+            }
+            // Only definitions, which would lose their `>`.
+            Tag::BlockQuote(_) => {
+                matches!(self.peek(), Some(Event::End(TagEnd::BlockQuote)))
+                    && self
+                        .reference_links
+                        .last()
+                        .is_some_and(|(_, link)| link.start < range.end)
+            }
+            _ => false,
+        }
+    }
+
+    /// Copy the block starting here from the source, skipping its events.
+    pub(crate) fn copy_block(&mut self, range: &Range<usize>) -> std::fmt::Result {
+        let newlines = self.count_newlines(range);
+        self.write_newlines(newlines)?;
+        let lines = crate::verify::lines_wo_container(self.input, range);
+        self.write_source_lines(&lines)?;
+        let mut depth = 1;
+        while depth > 0 {
+            match self.events.next() {
+                Some((Event::Start(_), _)) => depth += 1,
+                Some((Event::End(end), _)) => {
+                    depth -= 1;
+                    if depth == 0 {
+                        self.check_needs_indent(&Event::End(end));
+                    }
+                }
+                Some(_) => {}
+                None => break,
+            }
+        }
+        // Definitions within the block are already copied.
+        self.reference_links
+            .retain(|(_, link)| link.start < range.start || link.start >= range.end);
+        Ok(())
+    }
+
+    /// Source of an inline element, joining its lines without container markers.
+    pub(crate) fn inline_source(&self, range: &Range<usize>, line_end: &str) -> Cow<'i, str> {
+        let source = self.input[range.clone()].trim_end_matches('\n');
+        if !source.contains('\n') {
+            return source.into();
+        }
+        crate::verify::lines_wo_container(self.input, range)
+            .split('\n')
+            .enumerate()
+            .map(|(i, line)| match i {
+                0 => line,
+                _ => line.trim_start_matches([' ', '\t']),
+            })
+            .join(line_end)
+            .into()
+    }
+
+    /// Whether we're in a link without a definition, i.e. in plain brackets.
+    pub(crate) fn in_unknown_link(&self) -> bool {
+        matches!(
+            self.nested_context.last(),
+            Some(Tag::Link { link_type, .. } | Tag::Image { link_type, .. })
+                if matches!(
+                    link_type,
+                    LinkType::ReferenceUnknown
+                        | LinkType::CollapsedUnknown
+                        | LinkType::ShortcutUnknown
+                )
+        )
     }
 
     pub(crate) fn join_with_indentation(
@@ -351,18 +416,14 @@ where
         let mut lines = buffer.split_inclusive('\n').peekable();
         while let Some(line) = lines.next() {
             let is_last = lines.peek().is_none();
-            let is_next_empty = lines
-                .peek()
-                .map(|l| l.trim().is_empty())
-                .unwrap_or_default();
+            let is_empty_line = |l: &str| l.trim_end_matches('\n').is_empty();
+            let is_next_empty = lines.peek().is_some_and(|l| is_empty_line(l));
 
             if start_with_indentation {
-                self.write_indentation(line.trim().is_empty())?;
+                self.write_indentation(is_empty_line(line))?;
             }
 
-            if line.trim().is_empty() {
-                self.write_str(line.trim_start_matches(' '))?;
-            } else if is_last && trim_last_newline {
+            if is_last && trim_last_newline && !is_empty_line(line) {
                 self.write_str(line.trim_end_matches('\n'))?;
             } else {
                 self.write_str(line)?;
@@ -501,31 +562,6 @@ pub(crate) fn rewrite_marker<W: std::fmt::Write>(
     writer: &mut W,
 ) -> std::fmt::Result {
     rewrite_marker_with_limit(input, range, writer, None)
-}
-
-pub(crate) fn rewrite_code_span<W: std::fmt::Write>(
-    text: &str,
-    writer: &mut W,
-) -> std::fmt::Result {
-    let delimiter_len = text
-        .chars()
-        .fold((0, 0), |(max_len, run_len), c| {
-            if c == '`' {
-                let run_len = run_len + 1;
-                (max_len.max(run_len), run_len)
-            } else {
-                (max_len, 0)
-            }
-        })
-        .0
-        + 1;
-    let delimiter = "`".repeat(delimiter_len);
-    let needs_padding = text.starts_with(['`', ' ']) || text.ends_with(['`', ' ']);
-    if needs_padding {
-        write!(writer, "{delimiter} {text} {delimiter}")
-    } else {
-        write!(writer, "{delimiter}{text}{delimiter}")
-    }
 }
 
 /// Rewrite a list of h1, h2, h3, h4, h5, h6 classes

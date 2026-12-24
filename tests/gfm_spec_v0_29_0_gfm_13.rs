@@ -792,12 +792,7 @@ fn gfm_markdown_indented_code_blocks_81() {
 #[test]
 fn gfm_markdown_indented_code_blocks_82() {
     // https://github.github.com/gfm/#example-82
-    test_identical_markdown_events!(
-        "    chunk1\n      \n      chunk2",
-        r##"    chunk1
-
-      chunk2"##
-    );
+    test_identical_markdown_events!("    chunk1\n      \n      chunk2");
 }
 
 #[test]
@@ -979,7 +974,7 @@ bbb"##
 #[test]
 fn gfm_markdown_fenced_code_blocks_99() {
     // https://github.github.com/gfm/#example-99
-    test_identical_markdown_events!("```\n\n  \n```", "```\n\n\n```");
+    test_identical_markdown_events!("```\n\n  \n```");
 }
 
 #[test]
@@ -1867,10 +1862,7 @@ fn gfm_markdown_link_reference_definitions_173() {
         r##"[foo]
 
 [foo]: first
-[foo]: second"##,
-        r##"[foo]
-
-[foo]: first"##
+[foo]: second"##
     );
 }
 
@@ -2028,15 +2020,7 @@ fn gfm_markdown_link_reference_definitions_186() {
 #[test]
 fn gfm_markdown_link_reference_definitions_187() {
     // https://github.github.com/gfm/#example-187
-    test!(
-        r##"[foo]
-
-> [foo]: /url"##,
-        r##"[foo]
-
->
-[foo]: /url"##
-    );
+    test_identical_markdown_events!("[foo]\n\n> [foo]: /url");
 }
 
 #[test]
@@ -2221,15 +2205,12 @@ fn gfm_markdown_tables_extension_203() {
 #[test]
 fn gfm_markdown_tables_extension_204() {
     // https://github.github.com/gfm/#example-204
+    // Copied, to keep the surplus cell.
     test_identical_markdown_events!(
         r##"| abc | def |
 | --- | --- |
 | bar |
-| bar | baz | boo |"##,
-        r##"| abc | def |
-| --- | --- |
-| bar |     |
-| bar | baz |"##
+| bar | baz | boo |"##
     );
 }
 
@@ -3331,18 +3312,7 @@ fn gfm_markdown_lists_296() {
 #[test]
 fn gfm_markdown_lists_297() {
     // https://github.github.com/gfm/#example-297
-    test!(
-        r##"- a
-- b
-
-  [ref]: /url
-- d"##,
-        r##"- a
-- b
-
-[ref]: /url
-- d"##
-    );
+    test_identical_markdown_events!("- a\n- b\n\n  [ref]: /url\n- d");
 }
 
 #[test]
@@ -4794,7 +4764,7 @@ fn gfm_markdown_links_514() {
 #[test]
 fn gfm_markdown_links_515() {
     // https://github.github.com/gfm/#example-515
-    test!(r##"[link](/url "title")"##, r##"[link](/url "title")"##);
+    test_identical_markdown_events!("[link](/url\u{a0}\"title\")");
 }
 
 #[test]
@@ -5097,11 +5067,6 @@ fn gfm_markdown_links_552() {
         r##"[foo]: /url1
 
 [foo]: /url2
-
-[bar][foo]"##,
-        r##"[foo]: /url1
-
-
 
 [bar][foo]"##
     );

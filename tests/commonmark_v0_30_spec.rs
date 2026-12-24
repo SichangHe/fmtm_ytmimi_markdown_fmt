@@ -1052,12 +1052,7 @@ fn markdown_indented_code_blocks_111() {
 #[test]
 fn markdown_indented_code_blocks_112() {
     // https://spec.commonmark.org/0.30/#example-112
-    test_identical_markdown_events!(
-        "    chunk1\n      \n      chunk2",
-        r##"    chunk1
-
-      chunk2"##
-    );
+    test_identical_markdown_events!("    chunk1\n      \n      chunk2");
 }
 
 #[test]
@@ -1239,7 +1234,7 @@ bbb"##
 #[test]
 fn markdown_fenced_code_blocks_129() {
     // https://spec.commonmark.org/0.30/#example-129
-    test_identical_markdown_events!("```\n\n  \n```", "```\n\n\n```");
+    test_identical_markdown_events!("```\n\n  \n```");
 }
 
 #[test]
@@ -2144,10 +2139,7 @@ fn markdown_link_reference_definitions_204() {
         r##"[foo]
 
 [foo]: first
-[foo]: second"##,
-        r##"[foo]
-
-[foo]: first"##
+[foo]: second"##
     );
 }
 
@@ -2298,15 +2290,7 @@ fn markdown_link_reference_definitions_217() {
 #[test]
 fn markdown_link_reference_definitions_218() {
     // https://spec.commonmark.org/0.30/#example-218
-    test!(
-        r##"[foo]
-
-> [foo]: /url"##,
-        r##"[foo]
-
->
-[foo]: /url"##
-    );
+    test_identical_markdown_events!("[foo]\n\n> [foo]: /url");
 }
 
 #[test]
@@ -3477,18 +3461,7 @@ fn markdown_lists_316() {
 #[test]
 fn markdown_lists_317() {
     // https://spec.commonmark.org/0.30/#example-317
-    test!(
-        r##"- a
-- b
-
-  [ref]: /url
-- d"##,
-        r##"- a
-- b
-
-[ref]: /url
-- d"##
-    );
+    test_identical_markdown_events!("- a\n- b\n\n  [ref]: /url\n- d");
 }
 
 #[test]
@@ -4719,7 +4692,7 @@ fn markdown_links_505() {
 #[test]
 fn markdown_links_506() {
     // https://spec.commonmark.org/0.30/#example-506
-    test!(r##"[link](/url "title")"##, r##"[link](/url "title")"##);
+    test_identical_markdown_events!("[link](/url\u{a0}\"title\")");
 }
 
 #[test]
@@ -5021,15 +4994,10 @@ fn markdown_links_542() {
 #[test]
 fn markdown_links_543() {
     // https://spec.commonmark.org/0.30/#example-543
-    test!(
+    test_identical_markdown_events!(
         r##"[foo]: /url1
 
 [foo]: /url2
-
-[bar][foo]"##,
-        r##"[foo]: /url1
-
-
 
 [bar][foo]"##
     );

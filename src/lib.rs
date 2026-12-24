@@ -111,6 +111,7 @@ mod table;
 #[cfg(test)]
 mod test;
 mod utils;
+mod verify;
 
 use crate::{
     adapters::{LooseListExt, SequentialBlockExt},

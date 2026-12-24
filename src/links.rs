@@ -5,19 +5,39 @@ where
     E: ExternalFormatter,
     I: Iterator<Item = (Event<'i>, std::ops::Range<usize>)>,
 {
-    pub(super) fn write_inline_link<S: AsRef<str>>(
+    /// Write `](url "title")` of the inline link at `range`, normalized if that
+    /// keeps its `url` and `title`, else copied.
+    pub(super) fn write_inline_link_tail(
         &mut self,
+        range: &Range<usize>,
         url: &str,
-        title: Option<(S, char)>,
+        title: &str,
     ) -> std::fmt::Result {
-        let url = format_link_url(url, false);
-        match title {
-            Some((title, ')')) => write!(self, r#"]({url} ({}))"#, title.as_ref())?,
-            Some((title, quote)) => write!(self, r#"]({url} {quote}{}{quote})"#, title.as_ref())?,
-            None => write!(self, "]({url})")?,
+        let text = &self.input[range.clone()];
+        let normalized = find_inline_url_and_title(text).map(|(source_url, title)| {
+            let source_url = format_link_url(&source_url, false);
+            match title {
+                Some((title, ')')) => format!("]({source_url} ({title}))"),
+                Some((title, quote)) => format!("]({source_url} {quote}{title}{quote})"),
+                None => format!("]({source_url})"),
+            }
+        });
+        match normalized {
+            Some(tail) if verify::is_link_tail(&tail, url, title) => self.write_str(&tail),
+            _ => {
+                let lines = self.inline_source(range, "\n");
+                let tail = &lines[find_link_text_end(&lines)..];
+                self.write_str(tail)
+            }
         }
-        Ok(())
     }
+}
+
+/// Where the `](` after the text of an inline link is.
+fn find_link_text_end(link: &str) -> usize {
+    let (_, end) =
+        find_text_within_last_set_of_balance_bracket(link, '[', ']', Some(|char| char == '('));
+    end - 1
 }
 
 pub(crate) fn format_link_url(url: &str, wrap_empty_urls: bool) -> Cow<'_, str> {

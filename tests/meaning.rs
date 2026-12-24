@@ -1,0 +1,74 @@
+//! Formatting keeps what a document means.
+// 🧑 "Harden fmtm, fmtt, etc."
+
+use fmtm_ytmimi_markdown_fmt::{Config, MarkdownFormatter};
+
+#[track_caller]
+fn check(input: &str, expected: &str) {
+    let format = |text: &str| {
+        MarkdownFormatter::with_config(Config::sichanghe_opinion())
+            .format(text)
+            .expect("formatting won't fail")
+    };
+    assert_eq!(format(input), expected);
+    assert_eq!(format(expected), expected);
+}
+
+#[track_caller]
+fn keep(input: &str) {
+    check(input, input);
+}
+
+#[test]
+fn ordered_list_keeps_its_start() {
+    check("4. a\n5. b\n", "4. a\n4. b\n");
+    check("0) a\n", "0. a\n");
+    check("1. a\n2. b\n", "1. a\n1. b\n");
+}
+
+#[test]
+fn neighboring_lists_stay_apart() {
+    check("- a\n\n* b\n\n+ c\n", "- a\n\n* b\n\n- c\n");
+    check("1. a\n\n1) b\n", "1. a\n\n1) b\n");
+}
+
+#[test]
+fn alert_marker_stays_on_its_line() {
+    keep("> [!NOTE]\n> text\n");
+    keep("> [!Tip]\n> - item\n");
+}
+
+#[test]
+fn repeated_and_nested_definitions_stay() {
+    keep("[a]\n\n[a]: /one\n[a]: /two\n");
+    keep("- a\n- b\n\n    [ref]: /url\n- d\n");
+    keep("> [a]: /url\n");
+}
+
+#[test]
+fn surplus_cells_and_heading_attributes_stay() {
+    keep("| a |\n| --- |\n| b | c |\n");
+    keep("# Title {key=value}\n");
+}
+
+#[test]
+fn task_marker_keeps_its_case() {
+    keep("- [X] done\n");
+}
+
+#[test]
+fn footnote_keeps_its_paragraphs() {
+    keep("a[^1]\n\n[^1]: one\n\n    two\n");
+}
+
+#[test]
+fn code_is_copied() {
+    keep("- a\n\n    ```\n    x\n      \n    y\n    ```\n");
+    check("`a\n   b`\n", "`a b`\n");
+    check("> `a\n> b`\n", "> `a b`\n");
+}
+
+#[test]
+fn unknown_link_keeps_its_spaces() {
+    keep("[ {\"a\": 1} ]\n");
+}

@@ -5,7 +5,17 @@ mod helpers;
 
 pub(crate) use helpers::*;
 
-type ReferenceLinkDefinition = (String, String, Option<(String, char)>, Range<usize>);
+/// Text of a link reference definition and where it was.
+type ReferenceLinkDefinition = (String, Range<usize>);
+
+/// Markers of a list being formatted.
+#[derive(Default)]
+struct ListState {
+    /// Marker of the list just before, which would absorb this one.
+    avoid: Option<char>,
+    /// Marker written for the items so far.
+    marker: Option<char>,
+}
 
 pub(crate) struct FormatState<'i, E, I>
 where
@@ -13,7 +23,7 @@ where
     I: Iterator<Item = (Event<'i>, std::ops::Range<usize>)>,
 {
     /// Raw markdown input
-    input: &'i str,
+    pub(crate) input: &'i str,
     pub(crate) last_was_softbreak: bool,
     /// Iterator Supplying Markdown Events
     events: Peekable<I>,
@@ -23,8 +33,9 @@ where
     /// Stack that keeps track of nested list markers.
     /// Unordered list markers are one of `*`, `+`, or `-`,
     /// while ordered lists markers start with 0-9 digits followed by a `.` or `)`.
-    // TODO(ytmimi) Add a configuration to allow incrementing ordered lists
-    // list_markers: Vec<ListMarker>,
+    lists: Vec<ListState>,
+    /// Marker of a list which ended right before the next one starts.
+    neighbor_marker: Option<char>,
     /// Stack that keeps track of indentation.
     indentation: Vec<Cow<'static, str>>,
     /// Stack that keeps track of whether we're formatting inside of another element.
@@ -99,8 +110,8 @@ where
             events: iter.peekable(),
             rewrite_buffer: String::with_capacity(input.len() * 2),
             external_formatter: None,
-            // TODO(ytmimi) Add a configuration to allow incrementing ordered lists
-            // list_markers: vec![],
+            lists: vec![],
+            neighbor_marker: None,
             indentation: vec![],
             nested_context: vec![],
             reference_links,

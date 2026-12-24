@@ -1,6 +1,8 @@
 use super::*;
 
 pub(super) struct TableState<'a> {
+    /// Where the table starts in the output, to replace it with its source.
+    pub(super) start: usize,
     /// Alignment markers for HTML rendering
     /// * :-: center alignment
     /// * :-- left alignment
@@ -37,9 +39,10 @@ impl<'a> Write for TableState<'a> {
 }
 
 impl<'a> TableState<'a> {
-    pub(super) fn new(alignment: Vec<Alignment>) -> Self {
+    pub(super) fn new(alignment: Vec<Alignment>, start: usize) -> Self {
         let capacity = alignment.len();
         Self {
+            start,
             alignment,
             headers: Vec::with_capacity(capacity),
             max_column_width: vec![3; capacity],

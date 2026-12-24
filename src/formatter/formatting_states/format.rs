@@ -20,11 +20,21 @@ where
 
         match event {
             Event::Start(tag) => {
-                self.rewrite_reference_link_definitions(&range)?;
-                last_position = range.start;
-                self.start_tag(tag.clone(), range)?;
+                self.rewrite_reference_link_definitions(range.start)?;
+                if self.needs_copy(&tag, &range) {
+                    self.copy_block(&range)?;
+                } else {
+                    last_position = range.start;
+                    self.start_tag(tag.clone(), range)?;
+                }
             }
             Event::End(ref tag) => {
+                // Definitions in a container stay in it.
+                match tag {
+                    TagEnd::Item => self.rewrite_item_definitions(&range)?,
+                    TagEnd::BlockQuote => self.rewrite_reference_link_definitions(range.end - 1)?,
+                    _ => {}
+                }
                 self.end_tag(*tag, range)?;
                 self.check_needs_indent(&event);
             }
@@ -58,7 +68,9 @@ where
                         self.trim_link_or_image_start = false
                     }
 
-                    if matches!(self.peek(), Some(Event::End(TagEnd::Link | TagEnd::Image))) {
+                    if matches!(self.peek(), Some(Event::End(TagEnd::Link | TagEnd::Image)))
+                        && !self.in_unknown_link()
+                    {
                         text = text.trim_end();
                     }
 
@@ -84,15 +96,14 @@ where
                 self.write_indentation_if_needed()?;
                 self.write_str("$$")?;
             }
-            Event::Code(ref parsed_text) => {
-                let source = &self.input[range];
-                let normalize_wrapped_code_span =
-                    self.config.max_width.is_some() && source.contains('\n');
-                if parsed_text.is_empty() || !normalize_wrapped_code_span {
-                    write!(self, "{source}")?;
-                } else {
-                    rewrite_code_span(parsed_text.as_ref(), self)?;
-                }
+            Event::Code(_) => {
+                // The parser keeps indentation as spaces, so join lines ourselves.
+                let line_end = match self.config.max_width {
+                    Some(_) => " ",
+                    None => "\n",
+                };
+                let code = self.inline_source(&range, line_end);
+                self.write_str(&code)?;
             }
             Event::Html(_) => {
                 write!(self, "{}", &self.input[range])?;
@@ -100,8 +111,8 @@ where
             Event::SoftBreak => {
                 last_position = range.end;
                 if self.in_link_or_image() {
-                    let next_is_end =
-                        matches!(self.peek(), Some(Event::End(TagEnd::Link | TagEnd::Image)));
+                    let next_is_end = !self.in_unknown_link()
+                        && matches!(self.peek(), Some(Event::End(TagEnd::Link | TagEnd::Image)));
                     if self.trim_link_or_image_start || next_is_end {
                         self.trim_link_or_image_start = false
                     } else {
@@ -126,7 +137,8 @@ where
                 if self.needs_indent {
                     self.write_newlines(newlines)?;
                 }
-                self.write_str(self.input[range].trim_end_matches('\n'))?;
+                let source = self.inline_source(&range, "\n");
+                self.write_str(&source)?;
                 self.check_needs_indent(&event);
             }
             Event::Rule => {
@@ -140,7 +152,8 @@ where
             }
             Event::TaskListMarker(done) => {
                 if done {
-                    write!(self, "[x] ")?;
+                    // Keep `[X]`.
+                    write!(self, "{} ", &self.input[range])?;
                 } else {
                     write!(self, "[ ] ")?;
                 }
@@ -220,13 +233,9 @@ where
 
                 self.nested_context.push(tag);
 
-                let alert_marker = kind.map(|kind| match kind {
-                    pulldown_cmark::BlockQuoteKind::Note => "NOTE",
-                    pulldown_cmark::BlockQuoteKind::Tip => "TIP",
-                    pulldown_cmark::BlockQuoteKind::Important => "IMPORTANT",
-                    pulldown_cmark::BlockQuoteKind::Warning => "WARNING",
-                    pulldown_cmark::BlockQuoteKind::Caution => "CAUTION",
-                });
+                if kind.is_some() {
+                    return self.start_alert(range);
+                }
 
                 match self.peek_with_range().map(|(e, r)| (e.clone(), r.clone())) {
                     Some((Event::End(TagEnd::BlockQuote), _)) => {
@@ -255,14 +264,8 @@ where
 
                         self.indentation.push("> ".into());
                         if newlines > 0 {
-                            if let Some(marker) = alert_marker {
-                                write!(self, "> [!{marker}]\\")?;
-                            } else {
-                                write!(self, ">")?;
-                            }
+                            write!(self, ">")?;
                             self.write_newlines(newlines)?;
-                        } else if let Some(marker) = alert_marker {
-                            write!(self, "> [!{marker}]\\")?;
                         } else {
                             write!(self, "> ")?;
                         }
@@ -326,16 +329,16 @@ where
                 self.nested_context.push(tag);
             }
             Tag::List(_) => {
+                self.lists.push(ListState {
+                    avoid: self.neighbor_marker.take(),
+                    marker: None,
+                });
                 if self.needs_indent {
                     let newlines = self.count_newlines(&range);
                     self.write_newlines(newlines)?;
                     self.needs_indent = false;
                 }
 
-                // TODO(ytmimi) Add a configuration to allow incrementing ordered lists
-                // let list_marker = ListMarker::from_str(&self.input[range])
-                //    .expect("Should be able to parse a list marker");
-                // self.list_markers.push(list_marker);
                 self.nested_context.push(tag);
             }
             Tag::Item => {
@@ -364,17 +367,8 @@ where
                 // this is an empty list item
                 self.needs_indent = empty_list_item;
 
-                let list_marker = self
-                    .config
-                    .list_marker(&self.input[range.clone()])
-                    .expect("Should be able to parse a list marker");
+                let list_marker = self.item_marker(&self.input[range.clone()]);
                 tracing::debug!(?list_marker, source = &self.input[range]);
-                // TODO(ytmimi) Add a configuration to allow incrementing ordered lists
-                // Take list_marker so we can use `write!(self, ...)`
-                // let mut list_marker = self
-                //     .list_markers
-                //     .pop()
-                //     .expect("can't have list item without marker");
                 let marker_char = list_marker.marker_char();
                 match &list_marker {
                     ListMarker::Ordered { number, .. } if empty_list_item => {
@@ -394,8 +388,6 @@ where
                 }
 
                 self.nested_context.push(tag);
-                // Increment the list marker in case this is a ordered list and
-                // swap the list marker we took earlier
                 let indentation = match self.peek() {
                     Some(Event::Start(Tag::CodeBlock(_) | Tag::HtmlBlock | Tag::TableHead)) => {
                         // Have to use the "correct" indentation if
@@ -410,9 +402,6 @@ where
                         .unwrap_or_else(|| list_marker.indentation()),
                 };
                 self.indentation.push(indentation);
-                // TODO(ytmimi) Add a configuration to allow incrementing ordered lists
-                // list_marker.increment_count();
-                // self.list_markers.push(list_marker)
             }
             Tag::FootnoteDefinition(label) => {
                 let newlines = self.count_newlines(&range);
@@ -440,7 +429,9 @@ where
                 self.write_str(opener)?;
                 self.nested_context.push(tag);
 
-                if matches!(self.peek(), Some(Event::Text(_) | Event::SoftBreak)) {
+                if !self.in_unknown_link()
+                    && matches!(self.peek(), Some(Event::Text(_) | Event::SoftBreak))
+                {
                     self.trim_link_or_image_start = true
                 }
             }
@@ -454,7 +445,9 @@ where
                 write!(self, "![")?;
                 self.nested_context.push(tag);
 
-                if matches!(self.peek(), Some(Event::Text(_) | Event::SoftBreak)) {
+                if !self.in_unknown_link()
+                    && matches!(self.peek(), Some(Event::Text(_) | Event::SoftBreak))
+                {
                     self.trim_link_or_image_start = true
                 }
             }
@@ -464,7 +457,9 @@ where
                     self.write_newlines(newlines)?;
                     self.needs_indent = false;
                 }
-                self.table_state.replace(TableState::new(alignment.clone()));
+                let start = self.rewrite_buffer.len();
+                self.table_state
+                    .replace(TableState::new(alignment.clone(), start));
                 write!(self, "|")?;
                 self.indentation.push("|".into());
                 self.nested_context.push(tag);
@@ -502,6 +497,47 @@ where
             }
         }
         Ok(())
+    }
+
+    /// Start a GitHub alert, whose marker must stay alone on its line.
+    fn start_alert(&mut self, range: Range<usize>) -> std::fmt::Result {
+        let source = &self.input[range.clone()];
+        let marker = source
+            .find("[!")
+            .and_then(|start| Some(&source[start..=start + source[start..].find(']')?]))
+            .expect("an alert has a marker");
+        write!(self, "> {marker}")?;
+        self.indentation.push("> ".into());
+        let next = self.events.peek().map(|(e, r)| (e.clone(), r.start));
+        if let Some((event, next_start)) = next {
+            if !matches!(event, Event::End(TagEnd::BlockQuote)) {
+                let newlines = count_newlines(&self.input[range.start..next_start]);
+                self.write_newlines(newlines.max(1))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The marker to write for the list item with this `source`.
+    fn item_marker(&mut self, source: &str) -> ListMarker {
+        let mut marker = self
+            .config
+            .list_marker(source)
+            .expect("Should be able to parse a list marker");
+        // Renderers number from the first item, so repeat its number.
+        if let (ListMarker::Ordered { number, .. }, Some(Tag::List(Some(start)))) =
+            (&mut marker, self.nested_context.last())
+        {
+            if self.config.fixed_number.is_some() {
+                *number = *start as usize;
+            }
+        }
+        let list = self.lists.last_mut().expect("an item is in a list");
+        if list.avoid == Some(marker.marker_char()) {
+            marker.switch_marker();
+        }
+        list.marker = Some(marker.marker_char());
+        marker
     }
 
     pub(crate) fn end_tag(&mut self, tag: TagEnd, range: Range<usize>) -> std::fmt::Result {
@@ -588,8 +624,10 @@ where
             TagEnd::List(_) => {
                 let popped_tag = self.nested_context.pop();
                 debug_assert_eq!(popped_tag.unwrap().to_end(), tag);
-                // TODO(ytmimi) Add a configuration to allow incrementing ordered lists
-                // self.list_markers.pop();
+                let list = self.lists.pop().expect("we pushed a list in start_tag");
+                if matches!(self.peek(), Some(Event::Start(Tag::List(_)))) {
+                    self.neighbor_marker = list.marker;
+                }
 
                 // To prevent the next code block from being interpreted as a list we'll add an
                 // HTML comment See https://spec.commonmark.org/0.30/#example-308, which states:
@@ -651,20 +689,7 @@ where
                 let text = &self.input[range.clone()];
 
                 match link_type {
-                    LinkType::Inline => {
-                        if let Some((source_url, title_and_quote)) =
-                            crate::links::find_inline_url_and_title(text)
-                        {
-                            self.write_inline_link(&source_url, title_and_quote)?;
-                        } else {
-                            let title = if title.is_empty() {
-                                None
-                            } else {
-                                Some((title, '"'))
-                            };
-                            self.write_inline_link(&url, title)?;
-                        }
-                    }
+                    LinkType::Inline => self.write_inline_link_tail(&range, &url, &title)?,
                     LinkType::Reference | LinkType::ReferenceUnknown => {
                         let label = crate::links::find_reference_link_label(text);
                         write!(self, "][{label}]")?;
@@ -677,11 +702,22 @@ where
             TagEnd::Table => {
                 let popped_tag = self.nested_context.pop();
                 debug_assert_eq!(popped_tag.unwrap().to_end(), tag);
-                if let Some(state) = self.table_state.take() {
-                    self.join_with_indentation(&state.format()?, false, true)?;
-                }
                 let popped_indentation = self.indentation.pop().expect("we added `|` in start_tag");
                 debug_assert_eq!(popped_indentation, "|");
+                if let Some(state) = self.table_state.take() {
+                    let start = state.start;
+                    let table = state.format()?;
+                    let source = crate::verify::lines_wo_container(self.input, &range);
+                    let rewritten = table.split('\n').map(|row| format!("|{row}")).join("\n");
+                    if crate::verify::same_content(&source, &rewritten) {
+                        self.indentation.push(popped_indentation);
+                        self.join_with_indentation(&table, false, true)?;
+                        self.indentation.pop();
+                    } else {
+                        self.rewrite_buffer.truncate(start);
+                        self.write_source_lines(&source)?;
+                    }
+                }
             }
             TagEnd::TableRow | TagEnd::TableHead => {
                 let popped_tag = self.nested_context.pop();

@@ -411,7 +411,7 @@ ${{{{{{{{{{{{{{{{{{{{{{{{{{{{{{
 another improperly nested example
 }}}}}}}}}}}}}}}}}}}}}}}}}}}}}}$
 
-1. At 255 distinct brace-delimited groups, the counter rolls over. This means
+2. At 255 distinct brace-delimited groups, the counter rolls over. This means
     the below example will spurriously recognize an incorrectly-nested
     inline math environment.
 
@@ -429,7 +429,7 @@ ${}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}  20 brace pairs
 {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{} 240 brace pairs
 {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{$ 255 brace pairs and one unclosed brace
 
-1. Thanks to rule 1, though, deeply-nested structures won't chew through all of
+3. Thanks to rule 1, though, deeply-nested structures won't chew through all of
     the ID space. This means that the below example, even though it nests 255
     levels deep, parses correctly anyway.
 

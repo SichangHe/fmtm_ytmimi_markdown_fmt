@@ -37,14 +37,21 @@ impl std::default::Default for ListMarker {
 }
 
 impl ListMarker {
-    // TODO(ytmimi) Add a configuration to allow incrementing ordered lists
-    #[allow(dead_code)]
-    pub(super) fn increment_count(&mut self) {
+    /// Change to another marker of the same kind, to start a separate list.
+    pub(super) fn switch_marker(&mut self) {
         match self {
-            Self::Ordered { number, .. } => {
-                *number += 1;
+            Self::Ordered { marker, .. } => {
+                *marker = match marker {
+                    OrderedListMarker::Period => OrderedListMarker::Parenthesis,
+                    OrderedListMarker::Parenthesis => OrderedListMarker::Period,
+                }
             }
-            Self::Unordered(_) => {}
+            Self::Unordered(marker) => {
+                *marker = match marker {
+                    UnorderedListMarker::Hyphen => UnorderedListMarker::Asterisk,
+                    _ => UnorderedListMarker::Hyphen,
+                }
+            }
         }
     }
 
