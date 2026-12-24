@@ -81,7 +81,8 @@ where
                     let is_apart_after = matches!(
                         self.events.peek(),
                         Some((Event::End(TagEnd::Link | TagEnd::Image), link))
-                            if !self.input[link.end..].starts_with(|c: char| c.is_alphanumeric() || c == '[')
+                            if !self.input[link.end..]
+                                .starts_with(|c: char| c.is_alphanumeric() || c == '[')
                     );
                     if is_apart_after && !self.in_unknown_link() {
                         text = text.trim_end();

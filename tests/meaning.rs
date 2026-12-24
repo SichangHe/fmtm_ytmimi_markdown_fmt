@@ -165,7 +165,8 @@ fn display_math_keeps_its_first_space() {
 fn list_on_the_marker_line_keeps_the_usual_indentation_when_safe() {
     check(
         "- 1. long text which is long enough to be wrapped because it goes on and on and on\n",
-        "- 1. long text which is long enough to be wrapped because it goes on and on\n        and on\n",
+        "- 1. long text which is long enough to be wrapped because it goes on and on\n        \
+            and on\n",
     );
 }
 
