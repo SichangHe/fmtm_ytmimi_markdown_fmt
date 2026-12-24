@@ -485,7 +485,18 @@ where
         let source = &self.input[range.clone()];
         let inner = source.get(size..source.len() - size).unwrap_or_default();
         let is_delimiter = |c: char| matches!(c, '*' | '_');
-        let is_crowded = inner.contains('*')
+        // The text of these links is their label, so its markers must stay.
+        let is_label = self.nested_context.iter().any(|tag| {
+            matches!(
+                tag,
+                Tag::Link {
+                    link_type: LinkType::Shortcut | LinkType::Collapsed,
+                    ..
+                }
+            )
+        });
+        let is_crowded = is_label
+            || inner.contains('*')
             || inner.starts_with('_')
             || inner.ends_with('_')
             || self.input[..range.start].ends_with(is_delimiter)

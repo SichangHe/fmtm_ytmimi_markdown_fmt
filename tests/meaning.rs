@@ -172,3 +172,26 @@ fn list_on_the_marker_line_keeps_the_usual_indentation_when_safe() {
 fn closing_preformatted_tag_keeps_its_indentation() {
     keep("> 2. <pre>\n>     a\n>   </pre>\n");
 }
+
+#[test]
+fn emphasis_in_a_link_label_stays() {
+    keep("[_a_]\n\n[_a_]: /url\n");
+}
+
+#[test]
+fn leading_rule_is_no_metadata() {
+    keep("\n---\n\n---\n");
+}
+
+#[test]
+fn space_between_touching_links_stays() {
+    keep("[a, ](/u)[b](/u)\n");
+}
+
+#[test]
+fn display_math_in_an_item_keeps_the_item() {
+    check(
+        "- a\n    $$\n    $$\n    - b\n",
+        "- a $$\n    $$\n    - b\n",
+    );
+}

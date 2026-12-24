@@ -73,9 +73,13 @@ where
                         self.trim_link_or_image_start = false
                     }
 
-                    if matches!(self.peek(), Some(Event::End(TagEnd::Link | TagEnd::Image)))
-                        && !self.in_unknown_link()
-                    {
+                    // Spaces inside a link which touches a word separate them.
+                    let is_apart_after = matches!(
+                        self.events.peek(),
+                        Some((Event::End(TagEnd::Link | TagEnd::Image), link))
+                            if !self.input[link.end..].starts_with(|c: char| c.is_alphanumeric() || c == '[')
+                    );
+                    if is_apart_after && !self.in_unknown_link() {
                         text = text.trim_end();
                     }
 
@@ -94,6 +98,9 @@ where
             }
             Event::DisplayMath(ref parsed_text) => {
                 self.flush_external_formatted(false)?;
+                if self.rewrite_buffer.ends_with('\n') {
+                    self.write_indentation(false)?;
+                }
                 self.write_str("$$")?;
                 // The buffer would trim these, which show where math is not rendered.
                 let n_spaces = parsed_text.len() - parsed_text.trim_start_matches(' ').len();
@@ -103,6 +110,7 @@ where
                 self.flush_external_formatted(false)?;
                 self.write_indentation_if_needed()?;
                 self.write_str("$$")?;
+                self.check_needs_indent(&event);
             }
             Event::Code(_) => {
                 // The parser keeps indentation as spaces, so join lines ourselves.
@@ -161,6 +169,13 @@ where
             Event::Rule => {
                 let newlines = self.count_newlines(&range);
                 self.write_newlines(newlines)?;
+                // `---` on the first line would start a metadata block.
+                if self.rewrite_buffer.is_empty()
+                    && range.start > 0
+                    && self.input[range.clone()].starts_with("---")
+                {
+                    self.rewrite_buffer.push('\n');
+                }
                 write!(self, "{}", self.input[range].trim_end_matches('\n'))?;
                 self.check_needs_indent(&event)
             }
@@ -475,6 +490,8 @@ where
                 self.nested_context.push(tag);
 
                 if !self.in_unknown_link()
+                    && !self.input[..range.start]
+                        .ends_with(|c: char| c.is_alphanumeric() || c == ')')
                     && matches!(self.peek(), Some(Event::Text(_) | Event::SoftBreak))
                 {
                     self.trim_link_or_image_start = true
@@ -491,6 +508,8 @@ where
                 self.nested_context.push(tag);
 
                 if !self.in_unknown_link()
+                    && !self.input[..range.start]
+                        .ends_with(|c: char| c.is_alphanumeric() || c == ')')
                     && matches!(self.peek(), Some(Event::Text(_) | Event::SoftBreak))
                 {
                     self.trim_link_or_image_start = true
