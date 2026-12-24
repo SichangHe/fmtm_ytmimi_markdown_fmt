@@ -28,6 +28,7 @@ where
                 self.rewrite_reference_link_definitions(range.start)?;
                 if self.needs_copy(&tag, &range) {
                     self.copy_block(&tag, &range)?;
+                    last_position = self.position_before_quote_markers(range.end);
                 } else {
                     last_position = range.start;
                     self.start_tag(tag.clone(), range)?;
@@ -39,6 +40,9 @@ where
                     TagEnd::Item => self.rewrite_item_definitions(&range)?,
                     TagEnd::BlockQuote => self.rewrite_reference_link_definitions(range.end - 1)?,
                     _ => {}
+                }
+                if *tag == TagEnd::FootnoteDefinition {
+                    last_position = self.position_before_quote_markers(range.end);
                 }
                 self.end_tag(*tag, range)?;
                 self.check_needs_indent(&event);
@@ -182,6 +186,8 @@ where
             Event::FootnoteReference(text) => {
                 write!(self, "[^{text}]")?;
             }
+            // The parser may give the marker of a copied item to later text.
+            Event::TaskListMarker(_) if range.start < self.last_position => {}
             Event::TaskListMarker(done) => {
                 if done {
                     // Keep `[X]`. One write, so the paragraph formatter sees it whole.
@@ -194,6 +200,13 @@ where
         }
         self.last_position = last_position;
         Ok(())
+    }
+
+    /// The last byte of a block ending at `end`, whose range may reach the
+    /// quote markers of the next lines.
+    fn position_before_quote_markers(&self, end: usize) -> usize {
+        let content = self.input[..end].trim_end_matches([' ', '\t', '>', '\r', '\n']);
+        content.len().saturating_sub(1)
     }
 
     pub(crate) fn start_tag(&mut self, tag: Tag<'i>, range: Range<usize>) -> std::fmt::Result {

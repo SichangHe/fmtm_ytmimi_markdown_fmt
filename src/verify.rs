@@ -24,6 +24,8 @@ pub(crate) fn lines_wo_container(input: &str, range: &Range<usize>) -> String {
         result.push('\n');
         result.push_str(&line[n_stripped..]);
     }
+    // The last lines may have held only quote markers.
+    result.truncate(result.trim_end().len());
     result
 }
 

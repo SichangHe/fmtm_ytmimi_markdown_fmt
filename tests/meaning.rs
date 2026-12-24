@@ -210,3 +210,9 @@ fn task_marker_before_a_block_stays() {
 fn rule_in_an_item_stays_a_rule() {
     check("+ ---\n", "+ ---\n");
 }
+
+#[test]
+fn copied_block_keeps_its_quote_whole() {
+    keep("> [^1]: A note\n>\n>     and more\n>\n> text\n");
+    keep("> - [ ] ***\n>\n> text\n");
+}
