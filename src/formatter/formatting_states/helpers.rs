@@ -197,6 +197,12 @@ where
         Ok(())
     }
 
+    /// How many lines the output ends, ignoring empty quote lines.
+    fn n_newlines_written(&self) -> usize {
+        let written = self.rewrite_buffer.trim_end_matches(['\n', '>', ' ']).len();
+        count_newlines(&self.rewrite_buffer[written..])
+    }
+
     pub(crate) fn write_newlines(&mut self, max_newlines: usize) -> std::fmt::Result {
         self.write_newlines_inner(max_newlines, false)
     }
@@ -254,10 +260,8 @@ where
     /// Write `newlines` before a block which indents itself, keeping the blank
     /// lines inside their containers.
     pub(crate) fn write_block_newlines(&mut self, newlines: usize) -> std::fmt::Result {
-        // A metadata block already ended its line.
-        let n_written =
-            self.rewrite_buffer.len() - self.rewrite_buffer.trim_end_matches('\n').len();
-        let newlines = newlines.saturating_sub(n_written);
+        // A metadata block or an empty quote line may already have ended lines.
+        let newlines = newlines.saturating_sub(self.n_newlines_written());
         for i in 0..newlines {
             self.write_char('\n')?;
             if i + 1 < newlines {
@@ -396,8 +400,11 @@ where
 
     /// Copy the block starting here from the source, skipping its events.
     pub(crate) fn copy_block(&mut self, tag: &Tag<'i>, range: &Range<usize>) -> std::fmt::Result {
-        let newlines = self.count_newlines(range);
-        self.write_newlines(newlines)?;
+        // Starting a quote with empty lines already wrote them.
+        if self.n_newlines_written() == 0 || self.rewrite_buffer.ends_with('\n') {
+            let newlines = self.count_newlines(range);
+            self.write_newlines(newlines)?;
+        }
         // The text of HTML has all its indentation, which the range may lack.
         let mut html = String::new();
         let mut depth = 1;

@@ -221,3 +221,13 @@ fn copied_block_keeps_its_quote_whole() {
 fn footnote_ending_in_a_wide_character_does_not_panic() {
     keep("[^1]: 。\n\ntext\n");
 }
+
+#[test]
+fn quote_starting_with_an_empty_line_does_not_grow() {
+    check(">\n> \n>     a\n", ">\n>\n>     a\n");
+}
+
+#[test]
+fn copied_block_after_an_empty_quote_line_does_not_move() {
+    keep(">\n>\n> - [ ] ***\n");
+}
