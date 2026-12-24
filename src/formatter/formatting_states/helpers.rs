@@ -352,11 +352,22 @@ where
     /// Whether the block starting here is better copied than rewritten.
     pub(crate) fn needs_copy(&mut self, tag: &Tag<'i>, range: &Range<usize>) -> bool {
         match tag {
-            // A grid table of Pandoc, whose cells may hold code.
-            Tag::Paragraph => self.input[range.clone()]
-                .lines()
-                .any(crate::verify::is_grid_rule),
-            Tag::Heading { attrs, .. } => !attrs.is_empty(),
+            // A grid table of Pandoc, whose cells may hold code, or
+            // LaTeX, whose `_` and `*` are no emphasis.
+            Tag::Paragraph => {
+                let source = &self.input[range.clone()];
+                source.lines().any(crate::verify::is_grid_rule)
+                    || (!source.contains("$$")
+                        && source
+                            .lines()
+                            .any(|line| line.trim_start().starts_with("\\begin{")))
+            }
+            // Pandoc drops any `#` at the end, e.g. of `# C#`, but not of `# C# #`.
+            Tag::Heading { attrs, .. } => {
+                let source = self.input[range.clone()].trim_end();
+                !attrs.is_empty()
+                    || (self.config.is_pandoc && source.starts_with('#') && source.ends_with('#'))
+            }
             // Spaces at line starts count in these.
             Tag::HtmlBlock => [
                 "<pre",
@@ -512,7 +523,14 @@ where
         });
         let is_crowded = is_label
             || inner.contains('*')
+            // Pandoc reads `*a *b* c*` unlike other parsers.
+            || (self.config.is_pandoc && (self.emphasis_depth > 0 || inner.contains('_')))
             || inner.starts_with('_')
+            // Rather LaTeX or an attribute, e.g. `\hat{x}_1`, `\sum_{i}` or `{target="_blank"}`.
+            || (source.starts_with('_')
+                && (inner.starts_with('{')
+                    || self.input[..range.start].ends_with(['}', ')'])
+                    || self.input[..range.start].ends_with("=\"")))
             || inner.ends_with('_')
             || self.input[..range.start].ends_with(is_delimiter)
             || self.input[range.end..].starts_with(is_delimiter);

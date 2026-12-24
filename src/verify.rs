@@ -151,6 +151,14 @@ pub(crate) fn odd_lists(input: &str) -> OddLists {
     result
 }
 
+/// Whether code starts right below text, which Pandoc only sees at the item's column.
+pub(crate) fn has_fence_below_text(item: &str) -> bool {
+    let lines = item.lines().map(str::trim);
+    lines.clone().zip(lines.skip(1)).any(|(above, line)| {
+        !above.is_empty() && (line.starts_with("```") || line.starts_with("~~~"))
+    })
+}
+
 /// Whether `line` is a border of a Pandoc grid table.
 pub(crate) fn is_grid_rule(line: &str) -> bool {
     line.starts_with("+--") || line.starts_with("+==")

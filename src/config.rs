@@ -21,6 +21,10 @@ pub struct Config {
     pub fixed_emphasis_marker: Option<&'static str>,
     /// If set, all strong spans will use this marker.
     pub fixed_strong_marker: Option<&'static str>,
+    /// Whether the document is for Pandoc, e.g. in Quarto: there a list right below
+    /// text is text, `1)` differs from `1.`, and the source of a wide table tells
+    /// how wide its columns are.
+    pub is_pandoc: bool,
 }
 
 impl Config {
@@ -35,6 +39,7 @@ impl Config {
             fixed_indentation: Some("    ".into()),
             fixed_emphasis_marker: Some("*"),
             fixed_strong_marker: Some("**"),
+            is_pandoc: false,
         }
     }
 

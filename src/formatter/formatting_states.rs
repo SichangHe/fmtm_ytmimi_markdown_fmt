@@ -43,6 +43,8 @@ where
     odd_lists: crate::verify::OddLists,
     /// Marker of a list which ended right before the next one starts.
     neighbor_marker: Option<char>,
+    /// In how many emphasis spans the current text is.
+    emphasis_depth: usize,
     /// Stack that keeps track of indentation.
     indentation: Vec<Cow<'static, str>>,
     /// Stack that keeps track of whether we're formatting inside of another element.
@@ -122,6 +124,7 @@ where
             lists: vec![],
             odd_lists: crate::verify::odd_lists(input),
             neighbor_marker: None,
+            emphasis_depth: 0,
             indentation: vec![],
             nested_context: vec![],
             reference_links,

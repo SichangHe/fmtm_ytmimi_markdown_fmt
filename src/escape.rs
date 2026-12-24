@@ -27,9 +27,16 @@ where
             return false;
         };
 
-        let is_setext_heading = |value: u8| input.trim_end().bytes().all(|b| b == value);
+        // e.g. `--- [a](b)` is only text.
+        let is_whole_line = matches!(
+            self.peek(),
+            None | Some(Event::SoftBreak | Event::HardBreak | Event::End(_))
+        );
+        let is_setext_heading =
+            |value: u8| is_whole_line && input.trim_end().bytes().all(|b| b == value);
         let is_unordered_list_marker = |value: &str| input.starts_with(value);
-        let is_thematic_break = |value: u8| input.bytes().all(|b| b == value || b == b' ');
+        let is_thematic_break =
+            |value: u8| is_whole_line && input.bytes().all(|b| b == value || b == b' ');
 
         match first_char {
             '#' => ATX_HEADER_ESCAPES

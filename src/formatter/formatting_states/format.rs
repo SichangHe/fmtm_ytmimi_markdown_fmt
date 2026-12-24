@@ -389,7 +389,7 @@ where
                 let min_newlines = usize::from(self.neighbor_marker.is_some());
                 let keeps_marker = self.lists.is_empty()
                     && self.neighbor_marker.is_none()
-                    && may_continue_text(self.input, range.start);
+                    && may_continue_text(self.input, range.start, self.config.is_pandoc);
                 self.lists.push(ListState {
                     avoid: self.neighbor_marker.take(),
                     marker: None,
@@ -456,6 +456,8 @@ where
 
                 self.nested_context.push(tag);
                 let item = crate::verify::lines_wo_container(self.input, &range);
+                let has_code_below_text =
+                    self.config.is_pandoc && crate::verify::has_fence_below_text(&item);
                 let indentation = match self.peek() {
                     Some(Event::Start(Tag::CodeBlock(_) | Tag::HtmlBlock | Tag::TableHead)) => {
                         // Have to use the "correct" indentation if
@@ -466,7 +468,7 @@ where
                     // Pandoc needs the fences of its divs and its grid tables right there.
                     _ if item.lines().map(str::trim_start).any(|line| {
                         line.starts_with(":::") || crate::verify::is_grid_rule(line)
-                    }) =>
+                    }) || has_code_below_text =>
                     {
                         list_marker.indentation()
                     }
@@ -495,6 +497,7 @@ where
             Tag::Emphasis => {
                 self.write_pending_newlines(&range)?;
                 self.write_emphasis_marker(&range)?;
+                self.emphasis_depth += 1;
             }
             Tag::Strong => {
                 self.write_pending_newlines(&range)?;
@@ -640,13 +643,26 @@ where
                 };
             }
         }
-        if let (true, ListMarker::Unordered(marker), Some('+' | '*')) =
-            (list.keeps_marker, &mut marker, source.chars().next())
-        {
-            *marker = match source.starts_with('+') {
-                true => UnorderedListMarker::Plus,
-                false => UnorderedListMarker::Asterisk,
-            };
+        if let Ok(own_marker) = ListMarker::from_str(source) {
+            match (&mut marker, own_marker) {
+                (marker @ ListMarker::Ordered { .. }, own_marker)
+                    if self.config.is_pandoc && list.keeps_marker =>
+                {
+                    *marker = own_marker;
+                }
+                (
+                    ListMarker::Ordered { marker, .. },
+                    ListMarker::Ordered {
+                        marker: own_marker, ..
+                    },
+                ) if self.config.is_pandoc => *marker = own_marker,
+                (ListMarker::Unordered(marker), ListMarker::Unordered(own_marker))
+                    if list.keeps_marker =>
+                {
+                    *marker = own_marker;
+                }
+                _ => {}
+            }
         }
         if list.avoid == Some(marker.marker_char()) {
             marker.switch_marker();
@@ -675,6 +691,9 @@ where
                     .header_id_and_classes
                     .take()
                     .expect("Should have pushed a header tag");
+                if self.rewrite_buffer.ends_with("# ") {
+                    self.rewrite_buffer.pop();
+                }
                 match (fragment_identifier, classes.is_empty()) {
                     (Some(id), false) => {
                         let classes = rewirte_header_classes(classes)?;
@@ -777,6 +796,7 @@ where
             }
             TagEnd::FootnoteDefinition => {}
             TagEnd::Emphasis => {
+                self.emphasis_depth -= 1;
                 self.write_emphasis_marker(&range)?;
             }
             TagEnd::Strong => {
@@ -831,7 +851,18 @@ where
                     let table = state.format()?;
                     let source = crate::verify::lines_wo_indentation(self.input, &range);
                     let rewritten = table.split('\n').map(|row| format!("|{row}")).join("\n");
-                    if !crate::verify::has_surplus_cells(&source, n_columns)
+                    let is_wide = [&source, &rewritten].iter().any(|table| {
+                        table
+                            .lines()
+                            .any(|row| row.chars().count() > PANDOC_COLUMNS)
+                    });
+                    // Without an empty line between, the parser takes a caption for a row.
+                    let has_caption = source
+                        .lines()
+                        .next_back()
+                        .is_some_and(|row| row.starts_with(": ") || row.starts_with("Table:"));
+                    if !(self.config.is_pandoc && (is_wide || has_caption))
+                        && !crate::verify::has_surplus_cells(&source, n_columns)
                         && crate::verify::same_content(&source, &rewritten)
                     {
                         self.indentation.push(popped_indentation);
@@ -873,19 +904,30 @@ fn is_thematic_break(line: &str) -> bool {
     })
 }
 
-/// Whether the unordered list marker at `start` may be plain text to readers which need
+/// Whether text can not go on below `line`, a heading or the end of code.
+fn is_end_of_block(line: &str) -> bool {
+    let line = line.trim_start();
+    let heading = line.trim_start_matches('#');
+    (heading.len() < line.len() && heading.starts_with(' '))
+        || line.starts_with("```")
+        || line.starts_with("~~~")
+}
+
+/// Pandoc gives the columns of tables with longer lines the widths they have in the source.
+const PANDOC_COLUMNS: usize = 72;
+
+/// Whether the list marker at `start` may be plain text to readers which need
 /// an empty line before a list, e.g. the `+` of a sum or the `*` of a product.
-fn may_continue_text(input: &str, start: usize) -> bool {
+fn may_continue_text(input: &str, start: usize, is_pandoc: bool) -> bool {
     let Some((before, _)) = input[..start].rsplit_once('\n') else {
         return false;
     };
     let is_blank = |line: &str| line.trim_matches([' ', '\t', '>']).is_empty();
     let above = before.lines().next_back().unwrap_or_default();
-    if before.ends_with('\n') || is_blank(above) || above.trim_start().starts_with(['#', '`', '~'])
-    {
+    if before.ends_with('\n') || is_blank(above) || is_end_of_block(above) {
         return false;
     }
     let text = before.lines().rev().take_while(|line| !is_blank(line));
     let n_math_marks: usize = text.map(|line| line.matches("$$").count()).sum();
-    input[start..].starts_with('+') || n_math_marks % 2 == 1
+    is_pandoc || input[start..].starts_with('+') || n_math_marks % 2 == 1
 }
