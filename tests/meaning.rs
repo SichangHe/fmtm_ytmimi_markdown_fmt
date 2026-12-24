@@ -131,3 +131,8 @@ fn preformatted_html_stays() {
 fn trailing_metadata_block_does_not_grow() {
     keep("+++\nt = 1\n+++\n");
 }
+
+#[test]
+fn code_after_metadata_keeps_its_blank_lines() {
+    keep("---\na: 1\n---\n\n```\n```\n");
+}

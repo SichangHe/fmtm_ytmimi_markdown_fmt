@@ -254,6 +254,9 @@ where
     /// Write `newlines` before a block which indents itself, keeping the blank
     /// lines inside their containers.
     pub(crate) fn write_block_newlines(&mut self, newlines: usize) -> std::fmt::Result {
+        // A metadata block already ended its line.
+        let n_written = self.rewrite_buffer.len() - self.rewrite_buffer.trim_end_matches('\n').len();
+        let newlines = newlines.saturating_sub(n_written);
         for i in 0..newlines {
             self.write_char('\n')?;
             if i + 1 < newlines {
