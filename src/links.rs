@@ -126,7 +126,7 @@ pub(super) fn find_reference_link_label(input: &str) -> &str {
     let (start, end) = find_text_within_last_set_of_balance_bracket(input, '[', ']', None);
     // +1 to move past '['
     // -1 to move before ']'
-    input[start + 1..end - 1].trim()
+    input.get(start + 1..end - 1).unwrap_or_default().trim()
 }
 
 /// Inline links are expected to be well formed:
@@ -137,7 +137,7 @@ pub(super) fn find_inline_url_and_title(input: &str) -> Option<(String, Option<(
         find_text_within_last_set_of_balance_bracket(input, '[', ']', Some(|char| char == '('));
     // +1 to move past '('
     // -1 to move before ')'
-    let inline_url = input[end + 1..input.len() - 1].trim();
+    let inline_url = input.get(end + 1..input.len() - 1)?.trim();
     if inline_url.is_empty() {
         return Some((String::new(), None));
     }
@@ -146,22 +146,22 @@ pub(super) fn find_inline_url_and_title(input: &str) -> Option<(String, Option<(
 }
 
 // The link must have a title if we're calling this
-fn link_title_start(link: &str) -> usize {
+fn link_title_start(link: &str) -> Option<usize> {
     let mut char_indices_rev = link.char_indices().rev().peekable();
     let (_, last) = char_indices_rev
         .next()
-        .expect("links titles must have quotes");
+        ?;
     let opener = if last == ')' { '(' } else { last };
 
     while let Some((index, char)) = char_indices_rev.next() {
         if char == opener && !matches!(char_indices_rev.peek(), Some((_, '\\'))) {
-            return index;
+            return Some(index);
         }
     }
 
     // Odd case where a title is in the place of a url
     //https://spec.commonmark.org/0.30/#example-503
-    0
+    Some(0)
 }
 
 /// Grab the link destination from the source text
@@ -173,18 +173,21 @@ pub(super) fn recover_escaped_link_destination_and_title(
     link_label: &str,
     has_title: bool,
 ) -> Option<(String, Option<(String, char)>)> {
-    let rest = reference_definition_without_label(complete_link, link_label)
+    let rest = reference_definition_without_label(complete_link, link_label)?
         .split_once(':')
         .map(|(_, rest)| rest.trim())?;
     split_inline_url_from_title(rest, has_title)
 }
 
 /// To avoid hitting `:` within the link label.
-fn reference_definition_without_label<'a>(complete_link: &'a str, link_label: &str) -> &'a str {
+fn reference_definition_without_label<'a>(
+    complete_link: &'a str,
+    link_label: &str,
+) -> Option<&'a str> {
     // If the link label is escaped, we may not find it.
     // Then, we simply assume the link starts with the label.
     let link_label_index = complete_link.find(link_label).unwrap_or_default();
-    &complete_link[(link_label_index + 1 + link_label.len())..]
+    complete_link.get(link_label_index + 1 + link_label.len()..)
 }
 
 fn trim_angle_brackes(url: &str) -> &str {
@@ -203,7 +206,7 @@ fn split_inline_url_from_title(
     // and up to one line ending.
     let has_space = input.contains(char::is_whitespace);
     let only_link = !has_space && has_title;
-    let link_start = link_title_start(input);
+    let link_start = link_title_start(input)?;
     if only_link || !has_title || link_start == 0 {
         return Some((trim_angle_brackes(input).to_string(), None));
     }
@@ -217,9 +220,8 @@ fn split_inline_url_from_title(
     // Remove the wrapping quotes from the title
     let quote = title_with_quotes
         .chars()
-        .last()
-        .expect("url title has a quote");
-    let title = &title_with_quotes[1..title_with_quotes.len() - 1];
+        .last()?;
+    let title = title_with_quotes.get(1..title_with_quotes.len() - 1)?;
 
     Some((
         trim_angle_brackes(url).to_string(),

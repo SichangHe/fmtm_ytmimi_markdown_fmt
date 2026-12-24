@@ -152,8 +152,9 @@ where
             }
             Event::TaskListMarker(done) => {
                 if done {
-                    // Keep `[X]`.
-                    write!(self, "{} ", &self.input[range])?;
+                    // Keep `[X]`. One write, so the paragraph formatter sees it whole.
+                    let marker = format!("{} ", &self.input[range]);
+                    self.write_str(&marker)?;
                 } else {
                     write!(self, "[ ] ")?;
                 }

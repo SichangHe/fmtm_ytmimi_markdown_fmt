@@ -72,3 +72,8 @@ fn code_is_copied() {
 fn unknown_link_keeps_its_spaces() {
     keep("[ {\"a\": 1} ]\n");
 }
+
+#[test]
+fn odd_definitions_do_not_panic() {
+    keep("[é  é]: /u\n");
+}
