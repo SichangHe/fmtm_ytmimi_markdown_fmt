@@ -82,15 +82,50 @@ pub(crate) fn has_surplus_cells(table: &str, n_columns: usize) -> bool {
     })
 }
 
-/// Start of each ordered list whose numbers are neither all equal nor
-/// consecutive, so they mean something.
-pub(crate) fn irregular_lists(input: &str) -> Vec<usize> {
-    let mut result = Vec::new();
+/// Lists which rewriting would break, by where they start.
+#[derive(Default)]
+pub(crate) struct OddLists {
+    /// Ordered lists whose numbers are neither all equal nor consecutive, so
+    /// they mean something.
+    pub irregular: Vec<usize>,
+    /// Lists with a task marker before a block, which would lose the marker.
+    pub to_copy: Vec<usize>,
+}
+
+pub(crate) fn odd_lists(input: &str) -> OddLists {
+    let mut result = OddLists::default();
+    // Whether we're at the start of an item with `[ ]`.
+    let mut is_after_box = false;
     let mut lists: Vec<(usize, Vec<u64>)> = Vec::new();
     for (event, range) in Parser::new_ext(input, parser_options()).into_offset_iter() {
+        if std::mem::take(&mut is_after_box) {
+            let is_block = match &event {
+                Event::Start(tag) => !matches!(
+                    tag,
+                    Tag::Paragraph
+                        | Tag::Emphasis
+                        | Tag::Strong
+                        | Tag::Strikethrough
+                        | Tag::Link { .. }
+                        | Tag::Image { .. }
+                ),
+                event => *event == Event::Rule,
+            };
+            if let (true, Some((list, _))) = (is_block, lists.last()) {
+                result.to_copy.push(*list);
+            }
+        }
         match event {
+            Event::TaskListMarker(_) => is_after_box = true,
             Event::Start(Tag::List(_)) => lists.push((range.start, Vec::new())),
             Event::Start(Tag::Item) => {
+                let content = input[range.clone()]
+                    .trim_start()
+                    .trim_start_matches(|c: char| !c.is_whitespace())
+                    .trim_start();
+                is_after_box = ["[ ]", "[x]", "[X]"]
+                    .iter()
+                    .any(|marker| content.starts_with(marker));
                 let digits = input[range]
                     .trim_start()
                     .split(|c: char| !c.is_ascii_digit())
@@ -104,7 +139,7 @@ pub(crate) fn irregular_lists(input: &str) -> Vec<usize> {
                 if let Some((start, numbers)) = lists.pop() {
                     let steps_by = |step| numbers.windows(2).all(|pair| pair[0] + step == pair[1]);
                     if !steps_by(0) && !steps_by(1) {
-                        result.push(start);
+                        result.irregular.push(start);
                     }
                 }
             }

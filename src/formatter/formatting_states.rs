@@ -38,8 +38,7 @@ where
     /// Unordered list markers are one of `*`, `+`, or `-`,
     /// while ordered lists markers start with 0-9 digits followed by a `.` or `)`.
     lists: Vec<ListState>,
-    /// Where the lists start whose numbers must stay.
-    irregular_lists: Vec<usize>,
+    odd_lists: crate::verify::OddLists,
     /// Marker of a list which ended right before the next one starts.
     neighbor_marker: Option<char>,
     /// Stack that keeps track of indentation.
@@ -117,7 +116,7 @@ where
             rewrite_buffer: String::with_capacity(input.len() * 2),
             external_formatter: None,
             lists: vec![],
-            irregular_lists: crate::verify::irregular_lists(input),
+            odd_lists: crate::verify::odd_lists(input),
             neighbor_marker: None,
             indentation: vec![],
             nested_context: vec![],

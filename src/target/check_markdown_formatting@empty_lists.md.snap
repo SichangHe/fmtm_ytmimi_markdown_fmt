@@ -6,7 +6,7 @@ expression: formatted_input
     -
         -
 
-*
++
     -
         -
 
@@ -14,25 +14,25 @@ expression: formatted_input
     -
         -
 
-*
++
     -
-    *
+    +
     -
 
 -
     -
         -
-        *
-        *
+        +
+        +
     -
-    *
-    *
-    *
+    +
+    +
+    +
     -
         -
         -
-    *
-*
+    +
++
 
 1.
 1.
@@ -63,7 +63,7 @@ expression: formatted_input
                                         11. -
                                                 -
                                                 -
-                                                *
+                                                +
                                     12.
                                 13.
                             14.

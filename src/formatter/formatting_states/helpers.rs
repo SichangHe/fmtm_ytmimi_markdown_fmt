@@ -380,13 +380,16 @@ where
                     .is_some_and(|(_, link)| link.start < child)
             }
             // A definition on the line of its list marker would leave the item.
-            Tag::List(_) => self.reference_links.iter().any(|(_, link)| {
-                range.contains(&link.start) && {
-                    let before = &self.input[..link.start];
-                    let line = &before[before.rfind('\n').map_or(0, |i| i + 1)..];
-                    !line.trim_start_matches([' ', '\t', '>']).is_empty()
-                }
-            }),
+            Tag::List(_) => {
+                self.odd_lists.to_copy.contains(&range.start)
+                    || self.reference_links.iter().any(|(_, link)| {
+                        range.contains(&link.start) && {
+                            let before = &self.input[..link.start];
+                            let line = &before[before.rfind('\n').map_or(0, |i| i + 1)..];
+                            !line.trim_start_matches([' ', '\t', '>']).is_empty()
+                        }
+                    })
+            }
             _ => false,
         }
     }

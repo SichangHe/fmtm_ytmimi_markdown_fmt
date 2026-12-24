@@ -47,8 +47,9 @@ impl ListMarker {
                 }
             }
             Self::Unordered(marker) => {
+                // Unlike `*`, `+` never forms a thematic break or emphasis.
                 *marker = match marker {
-                    UnorderedListMarker::Hyphen => UnorderedListMarker::Asterisk,
+                    UnorderedListMarker::Hyphen => UnorderedListMarker::Plus,
                     _ => UnorderedListMarker::Hyphen,
                 }
             }

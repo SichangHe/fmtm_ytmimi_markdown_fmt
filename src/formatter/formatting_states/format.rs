@@ -371,14 +371,16 @@ where
                 self.nested_context.push(tag);
             }
             Tag::List(_) => {
+                // Right after another list, even where the newlines were counted.
+                let min_newlines = usize::from(self.neighbor_marker.is_some());
                 self.lists.push(ListState {
                     avoid: self.neighbor_marker.take(),
                     marker: None,
                     marker_width: 0,
-                    keeps_numbers: self.irregular_lists.contains(&range.start),
+                    keeps_numbers: self.odd_lists.irregular.contains(&range.start),
                 });
                 if self.needs_indent {
-                    let newlines = self.count_newlines(&range);
+                    let newlines = self.count_newlines(&range).max(min_newlines);
                     self.write_newlines(newlines)?;
                     self.needs_indent = false;
                 }
@@ -616,6 +618,14 @@ where
         if list.avoid == Some(marker.marker_char()) {
             marker.switch_marker();
         }
+        // e.g. `- ---` would be a thematic break.
+        let content = source
+            .trim_start()
+            .trim_start_matches(|c: char| !c.is_whitespace());
+        let first_line = content.lines().next().unwrap_or_default();
+        if is_thematic_break(&format!("{}{first_line}", marker.marker_char())) {
+            marker.switch_marker();
+        }
         list.marker = Some(marker.marker_char());
         marker
     }
@@ -820,4 +830,12 @@ where
         }
         Ok(())
     }
+}
+
+/// Whether `line` is a thematic break.
+fn is_thematic_break(line: &str) -> bool {
+    ['-', '*', '_'].iter().any(|&mark| {
+        line.chars().all(|c| c == mark || c == ' ' || c == '\t')
+            && line.chars().filter(|&c| c == mark).count() >= 3
+    })
 }

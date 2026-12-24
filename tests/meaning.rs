@@ -28,7 +28,7 @@ fn ordered_list_keeps_its_start() {
 
 #[test]
 fn neighboring_lists_stay_apart() {
-    check("- a\n\n* b\n\n+ c\n", "- a\n\n* b\n\n- c\n");
+    check("- a\n\n* b\n\n+ c\n", "- a\n\n+ b\n\n- c\n");
     check("1. a\n\n1) b\n", "1. a\n\n1) b\n");
 }
 
@@ -194,4 +194,19 @@ fn display_math_in_an_item_keeps_the_item() {
         "- a\n    $$\n    $$\n    - b\n",
         "- a $$\n    $$\n    - b\n",
     );
+}
+
+#[test]
+fn neighboring_lists_in_a_quote_keep_their_lines() {
+    check("> - a\n> * b\n", "> - a\n> + b\n");
+}
+
+#[test]
+fn task_marker_before_a_block_stays() {
+    keep("- [ ] ***\n");
+}
+
+#[test]
+fn rule_in_an_item_stays_a_rule() {
+    check("+ ---\n", "+ ---\n");
 }
