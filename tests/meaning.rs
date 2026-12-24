@@ -216,3 +216,8 @@ fn copied_block_keeps_its_quote_whole() {
     keep("> [^1]: A note\n>\n>     and more\n>\n> text\n");
     keep("> - [ ] ***\n>\n> text\n");
 }
+
+#[test]
+fn footnote_ending_in_a_wide_character_does_not_panic() {
+    keep("[^1]: 。\n\ntext\n");
+}

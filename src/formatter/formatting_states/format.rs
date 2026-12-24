@@ -206,7 +206,7 @@ where
     /// quote markers of the next lines.
     fn position_before_quote_markers(&self, end: usize) -> usize {
         let content = self.input[..end].trim_end_matches([' ', '\t', '>', '\r', '\n']);
-        content.len().saturating_sub(1)
+        content.char_indices().next_back().map_or(0, |(i, _)| i)
     }
 
     pub(crate) fn start_tag(&mut self, tag: Tag<'i>, range: Range<usize>) -> std::fmt::Result {
