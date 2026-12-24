@@ -187,7 +187,7 @@ where
                 write!(self, "[^{text}]")?;
             }
             // The parser may give the marker of a copied item to later text.
-            Event::TaskListMarker(_) if range.start < self.last_position => {}
+            Event::TaskListMarker(_) if range.start < self.copied_until => {}
             Event::TaskListMarker(done) => {
                 if done {
                     // Keep `[X]`. One write, so the paragraph formatter sees it whole.

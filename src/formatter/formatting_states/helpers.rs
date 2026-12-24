@@ -435,6 +435,7 @@ where
             _ => crate::verify::lines_wo_container(self.input, range),
         };
         self.write_source_lines(&lines)?;
+        self.copied_until = range.end;
         // Definitions within the block are already copied.
         self.reference_links
             .retain(|(_, link)| link.start < range.start || link.start >= range.end);

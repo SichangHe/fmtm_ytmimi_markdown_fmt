@@ -54,6 +54,7 @@ fn surplus_cells_and_heading_attributes_stay() {
 #[test]
 fn task_marker_keeps_its_case() {
     keep("- [X] done\n");
+    keep("- [x] done\n\n- [ ] **not** yet\n");
 }
 
 #[test]

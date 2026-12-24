@@ -66,6 +66,8 @@ where
     needs_indent: bool,
     table_state: Option<TableState<'i>>,
     last_position: usize,
+    /// Where the last block copied from the source ends.
+    copied_until: usize,
     trim_link_or_image_start: bool,
     /// Force write into rewrite buffer.
     // TODO: Remove this after making an adapter to solve the stupid
@@ -126,6 +128,7 @@ where
             needs_indent: false,
             table_state: None,
             last_position: 0,
+            copied_until: 0,
             trim_link_or_image_start: false,
             force_rewrite_buffer: false,
             config,
