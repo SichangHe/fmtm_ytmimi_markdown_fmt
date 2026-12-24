@@ -255,13 +255,13 @@ where
 
                         // Now add any missing newlines for empty block quotes between
                         // the current start and the next start
-                        let newlines = count_newlines(&self.input[range.start..next_range.start]);
+                        let newlines = count_newlines(self.input.get(range.start..next_range.start).unwrap_or_default());
                         self.write_newlines(newlines)?;
                     }
                     Some((_, next_range)) => {
                         // Now add any missing newlines for empty block quotes between
                         // the current start and the next start
-                        let newlines = count_newlines(&self.input[range.start..next_range.start]);
+                        let newlines = count_newlines(self.input.get(range.start..next_range.start).unwrap_or_default());
 
                         self.indentation.push("> ".into());
                         if newlines > 0 {
@@ -351,7 +351,7 @@ where
                 let empty_list_item = match self.events.peek() {
                     Some((Event::End(TagEnd::Item), _)) => true,
                     Some((_, next_range)) => {
-                        let snippet = &self.input[range.start..next_range.start];
+                        let snippet = self.input.get(range.start..next_range.start).unwrap_or_default();
                         // It's an empty list if there are newlines between the list marker
                         // and the next event. For example,
                         //
@@ -512,7 +512,7 @@ where
         let next = self.events.peek().map(|(e, r)| (e.clone(), r.start));
         if let Some((event, next_start)) = next {
             if !matches!(event, Event::End(TagEnd::BlockQuote)) {
-                let newlines = count_newlines(&self.input[range.start..next_start]);
+                let newlines = count_newlines(self.input.get(range.start..next_start).unwrap_or_default());
                 self.write_newlines(newlines.max(1))?;
             }
         }
