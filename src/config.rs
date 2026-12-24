@@ -8,7 +8,8 @@ pub struct Config {
     /// If set, all ordered lists will have this many leading zeroes.
     pub fixed_zero_padding: Option<usize>,
     /// If set, all items of an ordered list repeat the number of its first item,
-    /// so lists starting at 1 look like this number throughout.
+    /// so lists starting at 1 look like this number throughout; unless the numbers
+    /// are neither equal nor consecutive, when each stays.
     pub fixed_number: Option<usize>,
     /// If set, all ordered lists will have this marker after the number.
     pub fixed_ordered_list_marker: Option<OrderedListMarker>,

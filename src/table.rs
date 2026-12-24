@@ -53,6 +53,10 @@ impl<'a> TableState<'a> {
     }
 
     /// Check if we've written anything to the table state yet
+    pub(super) fn n_columns(&self) -> usize {
+        self.alignment.len()
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.headers.is_empty() && self.body.is_empty()
     }

@@ -349,6 +349,7 @@ where
                     avoid: self.neighbor_marker.take(),
                     marker: None,
                     marker_width: 0,
+                    keeps_numbers: self.irregular_lists.contains(&range.start),
                 });
                 if self.needs_indent {
                     let newlines = self.count_newlines(&range);
@@ -568,14 +569,17 @@ where
             .list_marker(source)
             .expect("Should be able to parse a list marker");
         // Renderers number from the first item, so repeat its number.
+        let list = self.lists.last_mut().expect("an item is in a list");
         if let (ListMarker::Ordered { number, .. }, Some(Tag::List(Some(start)))) =
             (&mut marker, self.nested_context.last())
         {
             if self.config.fixed_number.is_some() {
-                *number = *start as usize;
+                *number = match ListMarker::from_str(source) {
+                    Ok(ListMarker::Ordered { number, .. }) if list.keeps_numbers => number,
+                    _ => *start as usize,
+                };
             }
         }
-        let list = self.lists.last_mut().expect("an item is in a list");
         if list.avoid == Some(marker.marker_char()) {
             marker.switch_marker();
         }
@@ -747,10 +751,13 @@ where
                 debug_assert_eq!(popped_indentation, "|");
                 if let Some(state) = self.table_state.take() {
                     let start = state.start;
+                    let n_columns = state.n_columns();
                     let table = state.format()?;
                     let source = crate::verify::lines_wo_indentation(self.input, &range);
                     let rewritten = table.split('\n').map(|row| format!("|{row}")).join("\n");
-                    if crate::verify::same_content(&source, &rewritten) {
+                    if !crate::verify::has_surplus_cells(&source, n_columns)
+                        && crate::verify::same_content(&source, &rewritten)
+                    {
                         self.indentation.push(popped_indentation);
                         self.join_with_indentation(&table, false, true)?;
                         self.indentation.pop();

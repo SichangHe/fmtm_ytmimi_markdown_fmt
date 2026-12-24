@@ -136,3 +136,21 @@ fn trailing_metadata_block_does_not_grow() {
 fn code_after_metadata_keeps_its_blank_lines() {
     keep("---\na: 1\n---\n\n```\n```\n");
 }
+
+#[test]
+fn surplus_cells_of_punctuation_stay() {
+    keep("| a |\n|---|\n| 1 | --> |\n");
+}
+
+#[test]
+fn odd_and_repeated_definitions_keep_their_brackets() {
+    keep("[a]: x\n[a]: <-->\n");
+    keep("[a]: <.> \"-\"\n");
+}
+
+#[test]
+fn meaningful_list_numbers_stay() {
+    keep("1984. Orwell\n2001. Clarke\n1969. Le Guin\n");
+    check("2. a\n2. b\n", "2. a\n2. b\n");
+    check("2. a\n3. b\n", "2. a\n2. b\n");
+}

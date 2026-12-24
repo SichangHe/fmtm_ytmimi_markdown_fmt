@@ -56,6 +56,56 @@ pub(crate) fn same_content(a: &str, b: &str) -> bool {
     characters(a) == characters(b) && events(a) == events(b)
 }
 
+/// Whether a row of the table has more cells than its header, which would be
+/// dropped.
+pub(crate) fn has_surplus_cells(table: &str, n_columns: usize) -> bool {
+    table.lines().any(|row| {
+        let row = row.trim();
+        let row = row.strip_prefix('|').unwrap_or(row);
+        let mut is_escaped = false;
+        let mut n_pipes = 0;
+        let mut is_closed = false;
+        for c in row.chars() {
+            is_closed = c == '|' && !is_escaped;
+            n_pipes += usize::from(is_closed);
+            is_escaped = c == '\\' && !is_escaped;
+        }
+        n_pipes + usize::from(!is_closed) > n_columns
+    })
+}
+
+/// Start of each ordered list whose numbers are neither all equal nor
+/// consecutive, so they mean something.
+pub(crate) fn irregular_lists(input: &str) -> Vec<usize> {
+    let mut result = Vec::new();
+    let mut lists: Vec<(usize, Vec<u64>)> = Vec::new();
+    for (event, range) in Parser::new_ext(input, parser_options()).into_offset_iter() {
+        match event {
+            Event::Start(Tag::List(_)) => lists.push((range.start, Vec::new())),
+            Event::Start(Tag::Item) => {
+                let digits = input[range]
+                    .trim_start()
+                    .split(|c: char| !c.is_ascii_digit())
+                    .next()
+                    .and_then(|digits| digits.parse().ok());
+                if let (Some((_, numbers)), Some(number)) = (lists.last_mut(), digits) {
+                    numbers.push(number);
+                }
+            }
+            Event::End(TagEnd::List(_)) => {
+                if let Some((start, numbers)) = lists.pop() {
+                    let steps_by = |step| numbers.windows(2).all(|pair| pair[0] + step == pair[1]);
+                    if !steps_by(0) && !steps_by(1) {
+                        result.push(start);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    result
+}
+
 /// Events of `markdown`, with neighboring texts merged.
 fn events(markdown: &str) -> Vec<Event<'_>> {
     let mut result: Vec<Event> = Vec::new();
@@ -90,6 +140,8 @@ pub(crate) fn is_link_tail(tail: &str, url: &str, title: &str) -> bool {
 pub(crate) fn reference_definitions(input: &str) -> Vec<(String, Range<usize>)> {
     let mut definitions: Vec<(String, Range<usize>)> = Vec::new();
     let mut remaining = input.to_owned();
+    // Whether the definitions found now repeat an earlier label.
+    let mut is_repeated = false;
     loop {
         let parser = Parser::new_ext(&remaining, parser_options());
         let found = parser
@@ -98,7 +150,10 @@ pub(crate) fn reference_definitions(input: &str) -> Vec<(String, Range<usize>)> 
             .map(|(label, definition)| {
                 let span = definition.span.clone();
                 let title = definition.title.as_deref();
-                let text = rewrite_definition(input, &span, label, &definition.dest, title);
+                let text = match is_repeated {
+                    true => lines_wo_indentation(input, &span),
+                    false => rewrite_definition(input, &span, label, &definition.dest, title),
+                };
                 (text, span)
             })
             .collect::<Vec<_>>();
@@ -116,6 +171,7 @@ pub(crate) fn reference_definitions(input: &str) -> Vec<(String, Range<usize>)> 
         }
         remaining = String::from_utf8(bytes).expect("replaced whole spans with spaces");
         definitions.extend(found);
+        is_repeated = true;
     }
     definitions.sort_by_key(|(_, span)| std::cmp::Reverse(span.start));
     definitions
@@ -155,7 +211,10 @@ fn rewrite_definition(
                 .filter(|c| c.is_alphanumeric())
                 .collect::<String>()
         };
-        if is_same && characters(&text) == characters(&source) {
+        // A destination without letters or digits looks like something else
+        // without its `<>`.
+        let is_bare = source.contains('<') && !url.contains(char::is_alphanumeric);
+        if is_same && !is_bare && characters(&text) == characters(&source) {
             return text;
         }
     }
