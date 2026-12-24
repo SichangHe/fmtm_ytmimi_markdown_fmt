@@ -103,3 +103,21 @@ fn list_on_the_marker_line_keeps_its_nesting() {
 fn text_after_a_rule_in_a_tight_item_keeps_its_line() {
     check("- a\n  ***\n  b\n", "- a\n    ***\n    b\n");
 }
+
+#[test]
+fn definition_first_in_a_quote_or_item_stays_there() {
+    keep("> [a]: /url\n>\n> [a]\n");
+    keep("- [a]: /url\n\n  [a]\n");
+}
+
+#[test]
+fn emphasis_markers_do_not_merge() {
+    keep("foo _*_\n");
+    check("*_a_*\n", "*_a_*\n");
+    check("_a_ __b__\n", "*a* **b**\n");
+}
+
+#[test]
+fn emphasis_after_a_block_starts_its_line() {
+    keep("- <!-- a -->*b*\n  *c*\n");
+}

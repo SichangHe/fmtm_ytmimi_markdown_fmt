@@ -27,6 +27,15 @@ pub(crate) fn lines_wo_container(input: &str, range: &Range<usize>) -> String {
     result
 }
 
+/// [`lines_wo_container`] without any indentation, for blocks where it does
+/// not count.
+pub(crate) fn lines_wo_indentation(input: &str, range: &Range<usize>) -> String {
+    lines_wo_container(input, range)
+        .split('\n')
+        .map(|line| line.trim_start_matches([' ', '\t']))
+        .join("\n")
+}
+
 fn strip_quote_markers(mut line: &str, n_quotes: usize) -> &str {
     for _ in 0..n_quotes {
         let Some(rest) = line.trim_start_matches(' ').strip_prefix('>') else {
@@ -120,7 +129,7 @@ fn rewrite_definition(
     dest: &str,
     title: Option<&str>,
 ) -> String {
-    let source = lines_wo_container(input, span);
+    let source = lines_wo_indentation(input, span);
     let recovered = links::recover_escaped_link_destination_and_title(
         &input[span.clone()],
         label,

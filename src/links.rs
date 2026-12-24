@@ -148,9 +148,7 @@ pub(super) fn find_inline_url_and_title(input: &str) -> Option<(String, Option<(
 // The link must have a title if we're calling this
 fn link_title_start(link: &str) -> Option<usize> {
     let mut char_indices_rev = link.char_indices().rev().peekable();
-    let (_, last) = char_indices_rev
-        .next()
-        ?;
+    let (_, last) = char_indices_rev.next()?;
     let opener = if last == ')' { '(' } else { last };
 
     while let Some((index, char)) = char_indices_rev.next() {
@@ -218,9 +216,7 @@ fn split_inline_url_from_title(
     title_with_quotes = title_with_quotes.trim();
 
     // Remove the wrapping quotes from the title
-    let quote = title_with_quotes
-        .chars()
-        .last()?;
+    let quote = title_with_quotes.chars().last()?;
     let title = title_with_quotes.get(1..title_with_quotes.len() - 1)?;
 
     Some((

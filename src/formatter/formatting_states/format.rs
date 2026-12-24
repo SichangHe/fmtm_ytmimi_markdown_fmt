@@ -107,6 +107,7 @@ where
                     Some(_) => " ",
                     None => "\n",
                 };
+                self.write_pending_newlines(&range)?;
                 let code = self.inline_source(&range, line_end);
                 self.write_str(&code)?;
             }
@@ -195,7 +196,8 @@ where
                 if full_header.contains('\n') && full_header.ends_with(['=', '-']) {
                     // support for alternative syntax for H1 and H2
                     // <https://www.markdownguide.org/basic-syntax/#alternate-syntax>
-                    let header_marker = full_header.split('\n').next_back().unwrap().trim();
+                    let last_line = full_header.split('\n').next_back().unwrap_or_default();
+                    let header_marker = last_line.trim_start_matches([' ', '\t', '>']).trim_end();
                     self.setext_header.replace(header_marker);
                     // setext header are handled in `end_tag`
                     return Ok(());
@@ -260,13 +262,21 @@ where
 
                         // Now add any missing newlines for empty block quotes between
                         // the current start and the next start
-                        let newlines = count_newlines(self.input.get(range.start..next_range.start).unwrap_or_default());
+                        let newlines = count_newlines(
+                            self.input
+                                .get(range.start..next_range.start)
+                                .unwrap_or_default(),
+                        );
                         self.write_newlines(newlines)?;
                     }
                     Some((_, next_range)) => {
                         // Now add any missing newlines for empty block quotes between
                         // the current start and the next start
-                        let newlines = count_newlines(self.input.get(range.start..next_range.start).unwrap_or_default());
+                        let newlines = count_newlines(
+                            self.input
+                                .get(range.start..next_range.start)
+                                .unwrap_or_default(),
+                        );
 
                         self.indentation.push("> ".into());
                         if newlines > 0 {
@@ -357,7 +367,10 @@ where
                 let empty_list_item = match self.events.peek() {
                     Some((Event::End(TagEnd::Item), _)) => true,
                     Some((_, next_range)) => {
-                        let snippet = self.input.get(range.start..next_range.start).unwrap_or_default();
+                        let snippet = self
+                            .input
+                            .get(range.start..next_range.start)
+                            .unwrap_or_default();
                         // It's an empty list if there are newlines between the list marker
                         // and the next event. For example,
                         //
@@ -423,12 +436,15 @@ where
                 write!(self, "[^{label}]: ")?;
             }
             Tag::Emphasis => {
+                self.write_pending_newlines(&range)?;
                 self.write_emphasis_marker(&range)?;
             }
             Tag::Strong => {
+                self.write_pending_newlines(&range)?;
                 self.write_strong_marker(&range)?;
             }
             Tag::Strikethrough => {
+                self.write_pending_newlines(&range)?;
                 rewrite_marker(self.input, &range, self)?;
             }
             Tag::Link { link_type, .. } => {
@@ -522,7 +538,8 @@ where
         let next = self.events.peek().map(|(e, r)| (e.clone(), r.start));
         if let Some((event, next_start)) = next {
             if !matches!(event, Event::End(TagEnd::BlockQuote)) {
-                let newlines = count_newlines(self.input.get(range.start..next_start).unwrap_or_default());
+                let newlines =
+                    count_newlines(self.input.get(range.start..next_start).unwrap_or_default());
                 self.write_newlines(newlines.max(1))?;
             }
         }
@@ -532,7 +549,11 @@ where
     /// By how much continuation lines are indented past the content of the
     /// innermost list item, which would add to the content of indented code.
     fn excess_item_indentation(&self) -> usize {
-        match (self.nested_context.last(), self.indentation.last(), self.lists.last()) {
+        match (
+            self.nested_context.last(),
+            self.indentation.last(),
+            self.lists.last(),
+        ) {
             (Some(Tag::Item), Some(indentation), Some(list)) => {
                 indentation.len().saturating_sub(list.marker_width)
             }
@@ -727,7 +748,7 @@ where
                 if let Some(state) = self.table_state.take() {
                     let start = state.start;
                     let table = state.format()?;
-                    let source = crate::verify::lines_wo_container(self.input, &range);
+                    let source = crate::verify::lines_wo_indentation(self.input, &range);
                     let rewritten = table.split('\n').map(|row| format!("|{row}")).join("\n");
                     if crate::verify::same_content(&source, &rewritten) {
                         self.indentation.push(popped_indentation);

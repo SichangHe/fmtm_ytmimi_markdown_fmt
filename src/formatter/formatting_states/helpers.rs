@@ -31,10 +31,9 @@ where
         self.needs_indent = match self.peek() {
             Some(Event::Start(_) | Event::Rule | Event::Html(_) | Event::End(TagEnd::Item)) => true,
             Some(Event::End(TagEnd::BlockQuote)) => matches!(event, Event::End(_)),
-            Some(Event::Text(_)) => matches!(
-                event,
-                Event::End(_) | Event::Rule | Event::Start(Tag::Item)
-            ),
+            Some(Event::Text(_)) => {
+                matches!(event, Event::End(_) | Event::Rule | Event::Start(Tag::Item))
+            }
             _ => matches!(event, Event::Rule),
         };
     }
@@ -310,7 +309,9 @@ where
         let column = |at: usize| at - self.input[..at].rfind('\n').map_or(0, |i| i + 1);
         let marker_column = column(item.start);
         while self.reference_links.last().is_some_and(|(_, range)| {
-            item.start < range.start && range.start < next && column(range.start) > marker_column + 1
+            item.start < range.start
+                && range.start < next
+                && column(range.start) > marker_column + 1
         }) {
             let (text, range) = self.reference_links.pop().expect("we have a value");
             self.write_definition(&text, range)?;
@@ -351,14 +352,24 @@ where
                         .split('\n')
                         .any(|line| line.trim().is_empty())
             }
-            // Only definitions, which would lose their `>`.
+            // Definitions before the first block would leave the quote.
             Tag::BlockQuote(_) => {
-                matches!(self.peek(), Some(Event::End(TagEnd::BlockQuote)))
-                    && self
-                        .reference_links
-                        .last()
-                        .is_some_and(|(_, link)| link.start < range.end)
+                let child = match self.events.peek() {
+                    Some((Event::End(_), _)) | None => range.end,
+                    Some((_, child)) => child.start,
+                };
+                self.reference_links
+                    .last()
+                    .is_some_and(|(_, link)| link.start < child)
             }
+            // A definition on the line of its list marker would leave the item.
+            Tag::List(_) => self.reference_links.iter().any(|(_, link)| {
+                range.contains(&link.start) && {
+                    let before = &self.input[..link.start];
+                    let line = &before[before.rfind('\n').map_or(0, |i| i + 1)..];
+                    !line.trim_start_matches([' ', '\t', '>']).is_empty()
+                }
+            }),
             _ => false,
         }
     }
@@ -418,6 +429,40 @@ where
                         | LinkType::ShortcutUnknown
                 )
         )
+    }
+
+    /// Write `newlines` before inline content which follows a block.
+    pub(crate) fn write_pending_newlines(&mut self, range: &Range<usize>) -> std::fmt::Result {
+        if self.needs_indent {
+            let newlines = self.count_newlines(range);
+            if newlines > 0 {
+                self.write_newlines(newlines)?;
+                self.needs_indent = false;
+            }
+        }
+        Ok(())
+    }
+
+    /// Write the marker of emphasis (`size` 1) or strong emphasis (2) at `range`,
+    /// the `fixed` one unless that would merge with markers nearby.
+    fn write_marker(
+        &mut self,
+        range: &Range<usize>,
+        fixed: Option<&'static str>,
+        size: usize,
+    ) -> std::fmt::Result {
+        let source = &self.input[range.clone()];
+        let inner = source.get(size..source.len() - size).unwrap_or_default();
+        let is_delimiter = |c: char| matches!(c, '*' | '_');
+        let is_crowded = inner.contains('*')
+            || inner.starts_with('_')
+            || inner.ends_with('_')
+            || self.input[..range.start].ends_with(is_delimiter)
+            || self.input[range.end..].starts_with(is_delimiter);
+        match fixed {
+            Some(marker) if !is_crowded || source.starts_with(marker) => self.write_str(marker),
+            _ => rewrite_marker_with_limit(self.input, range, self, Some(size)),
+        }
     }
 
     pub(crate) fn join_with_indentation(
@@ -507,17 +552,11 @@ where
     }
 
     pub(crate) fn write_emphasis_marker(&mut self, range: &Range<usize>) -> std::fmt::Result {
-        match self.config.fixed_emphasis_marker {
-            None => rewrite_marker_with_limit(self.input, range, self, Some(1)),
-            Some(marker) => self.write_str(marker),
-        }
+        self.write_marker(range, self.config.fixed_emphasis_marker, 1)
     }
 
     pub(crate) fn write_strong_marker(&mut self, range: &Range<usize>) -> std::fmt::Result {
-        match self.config.fixed_strong_marker {
-            None => rewrite_marker_with_limit(self.input, range, self, Some(2)),
-            Some(marker) => self.write_str(marker),
-        }
+        self.write_marker(range, self.config.fixed_strong_marker, 2)
     }
 
     pub(crate) fn write_metadata_block_separator(
