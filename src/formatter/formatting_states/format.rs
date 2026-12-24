@@ -402,6 +402,10 @@ where
                         // or table follows immediately.
                         list_marker.indentation()
                     }
+                    // A list on the marker line starts at the content column.
+                    Some(Event::Start(Tag::List(_))) if !empty_list_item => {
+                        list_marker.indentation()
+                    }
                     _ => self
                         .config
                         .fixed_indentation

@@ -242,6 +242,11 @@ where
                         .push_back((current_event, current_range));
                     maybe_push_start_paragraph!(self, Self);
                 }
+                Event::Rule => {
+                    self.stashed_events
+                        .push_back((current_event, current_range));
+                    maybe_push_start_paragraph!(self, Self);
+                }
                 Event::Html(ref text) if !is_single_html_tag(text) => {
                     self.stashed_events
                         .push_back((current_event, current_range));
@@ -275,6 +280,13 @@ where
                             ),
                             _,
                         )) => {
+                            if let Some(Some(index)) =
+                                self.loose_list_stack.last_mut().map(|i| i.take())
+                            {
+                                push_end_paragraph!(index, self.stashed_events, current_range.end)
+                            }
+                        }
+                        Some((Event::Rule, _)) => {
                             if let Some(Some(index)) =
                                 self.loose_list_stack.last_mut().map(|i| i.take())
                             {

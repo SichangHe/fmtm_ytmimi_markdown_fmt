@@ -93,3 +93,13 @@ fn indented_code_in_a_list_keeps_its_indentation() {
 fn no_escape_in_the_middle_of_a_line() {
     check("a\n`b`- c\n", "a `b`- c\n");
 }
+
+#[test]
+fn list_on_the_marker_line_keeps_its_nesting() {
+    keep("- - a\n  - b\n");
+}
+
+#[test]
+fn text_after_a_rule_in_a_tight_item_keeps_its_line() {
+    check("- a\n  ***\n  b\n", "- a\n    ***\n    b\n");
+}

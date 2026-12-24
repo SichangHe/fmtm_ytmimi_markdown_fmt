@@ -31,7 +31,10 @@ where
         self.needs_indent = match self.peek() {
             Some(Event::Start(_) | Event::Rule | Event::Html(_) | Event::End(TagEnd::Item)) => true,
             Some(Event::End(TagEnd::BlockQuote)) => matches!(event, Event::End(_)),
-            Some(Event::Text(_)) => matches!(event, Event::End(_) | Event::Start(Tag::Item)),
+            Some(Event::Text(_)) => matches!(
+                event,
+                Event::End(_) | Event::Rule | Event::Start(Tag::Item)
+            ),
             _ => matches!(event, Event::Rule),
         };
     }
@@ -298,14 +301,16 @@ where
     /// Write the definitions which belong to the list item ending now, i.e. those
     /// indented more than its marker, so they stay in it.
     pub(crate) fn rewrite_item_definitions(&mut self, item: &Range<usize>) -> std::fmt::Result {
-        let next = self
-            .events
-            .peek()
-            .map_or(self.input.len(), |(_, r)| r.start);
+        // The range of an end event is that of the whole block, so take its end.
+        let next = match self.events.peek() {
+            Some((Event::End(_), range)) => range.end,
+            Some((_, range)) => range.start,
+            None => self.input.len(),
+        };
         let column = |at: usize| at - self.input[..at].rfind('\n').map_or(0, |i| i + 1);
         let marker_column = column(item.start);
         while self.reference_links.last().is_some_and(|(_, range)| {
-            item.start < range.start && range.start < next && column(range.start) > marker_column
+            item.start < range.start && range.start < next && column(range.start) > marker_column + 1
         }) {
             let (text, range) = self.reference_links.pop().expect("we have a value");
             self.write_definition(&text, range)?;
