@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.0.5](https://github.com/SichangHe/fmtm_ytmimi_markdown_fmt/compare/v0.0.4...v0.0.5) - 2026-12-26
+
+### Added
+- `Config::is_pandoc` follows Pandoc where it reads text unlike other parsers
+
+### Fixed
+- keep the meaning of lists, quotes, tables, footnotes, definitions, links,
+    emphasis, HTML, math and LaTeX in many rare cases, see `docs`
+- no panics on odd definitions, footnotes and events out of order
+
+### Other
+- release by hand only
+
 ## [0.0.4](https://github.com/SichangHe/fmtm_ytmimi_markdown_fmt/compare/v0.0.3...v0.0.4) - 2026-04-08
 
 ### Fixed
